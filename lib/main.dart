@@ -10,6 +10,7 @@ import 'dart:async';
 import 'controllers/app_controller.dart';
 import 'controllers/dashboard_controller.dart';
 import 'services/app_language.dart';
+import 'services/customer_search.dart';
 import 'services/app_update_service.dart';
 import 'services/api_service.dart';
 import 'services/notification_service.dart';
@@ -17,6 +18,7 @@ import 'views/app_update_screen.dart';
 import 'views/bulk_add_customers_screen.dart';
 import 'widgets/dairy_milk_loader.dart';
 import 'widgets/dashboard_screen.dart';
+import 'widgets/milk_entry_dialog.dart';
 import 'widgets/monthly_entries_screen.dart';
 import 'widgets/send_whatsapp_bill_sheet.dart';
 import 'widgets/reminder_settings_sheet.dart';
@@ -1626,30 +1628,10 @@ class _DashboardState extends State<Dashboard> {
   Widget _buildCustomersView(
       BuildContext context, DashboardController controller) {
     return Obx(() {
-      final query = controller.searchQuery.value.trim().toLowerCase();
-      final cleanQuery = query.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
-      final isQueryNumeric = RegExp(r'^\d+$').hasMatch(cleanQuery);
-
-      final visible = controller.customers.where((customer) {
-        if (query.isEmpty) return true;
-        final name = '${customer['name'] ?? customer['fullName'] ?? ''}'
-            .toLowerCase();
-        final rawNumber =
-            '${customer['uniqueNumber'] ?? customer['customerNumber'] ?? customer['number'] ?? ''}'
-                .trim()
-                .toLowerCase();
-        final cleanNumber = rawNumber.replaceAll(RegExp(r'[^0-9]'), '');
-        final phone = '${customer['phoneNumber'] ?? ''}'.toLowerCase();
-
-        if (name.contains(query) || phone.contains(query)) return true;
-        if (rawNumber == query || ('#$rawNumber') == query || rawNumber.contains(query)) return true;
-        if (isQueryNumeric && cleanNumber.isNotEmpty) {
-          if (cleanNumber == cleanQuery || cleanNumber.startsWith(cleanQuery)) {
-            return true;
-          }
-        }
-        return false;
-      }).toList();
+      final query = controller.searchQuery.value;
+      final visible = controller.customers
+          .where((customer) => matchesCustomerSearch(customer, query))
+          .toList();
 
       visible.sort((a, b) {
         final rawNumA = '${a['uniqueNumber'] ?? a['customerNumber'] ?? a['number'] ?? ''}'.trim();
@@ -1682,17 +1664,6 @@ class _DashboardState extends State<Dashboard> {
                   color: Colors.white,
                 ),
               ),
-              if (controller.ownerName.value.isNotEmpty)
-                Text(
-                  '${T.t("Welcome back")}, ${controller.ownerName.value}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xffdcefe3),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
             ],
           ),
           actions: const [],
@@ -1842,469 +1813,36 @@ class _CustomerTile extends StatelessWidget {
   final ApiService api;
   final Future<void> Function() onChanged;
 
-  static String _formatLiters(double val) {
-    return val.toStringAsFixed(2);
-  }
-
-  Widget _buildPresetChip({
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xfff0fdf4),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xff86efac), width: 1),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: Color(0xff166534),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _addMilk(BuildContext context) async {
     final customerId = '${customer['id'] ?? customer['cid'] ?? ''}'.trim();
     if (customerId.isEmpty || customerId == 'null') {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(T.t('Cannot save entry: customer ID is missing.'))),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(T.t('Cannot save entry: customer ID is missing.'))),
+      );
       return;
     }
-
-    final name = '${customer['name'] ?? customer['fullName'] ?? 'Customer'}'.trim();
-    final hasToday = customer['hasTodayEntry'] == true || customer['todayLiters'] != null;
-    final double existingLiters = customer['todayLiters'] != null
-        ? (double.tryParse('${customer['todayLiters']}') ?? 0.0)
-        : (hasToday ? (double.tryParse('${customer['liters']}') ?? 0.0) : 0.0);
-    final double defaultPrice = double.tryParse('${customer['price'] ?? 0}') ?? 0.0;
-    final double existingPrice = double.tryParse('${customer['todayPrice'] ?? customer['price'] ?? 0}') ?? defaultPrice;
-    final double existingTotal = customer['todayTotal'] != null
-        ? (double.tryParse('${customer['todayTotal']}') ?? (existingLiters * existingPrice))
-        : (existingLiters * existingPrice);
-    final hasExisting = hasToday && existingLiters > 0;
-
-    final double defaultLiters = customer['defaultLiters'] != null
-        ? (double.tryParse('${customer['defaultLiters']}') ?? 1.0)
-        : (double.tryParse('${customer['liters'] ?? 1}') ?? 1.0);
-
-    String mode = 'add'; // 'add' (accumulate with last entry) or 'replace'
-    final initialLiters = hasExisting ? defaultLiters : defaultLiters;
-
-    final litersCtrl = TextEditingController(text: _formatLiters(initialLiters));
-    final priceCtrl = TextEditingController(text: _formatLiters(existingPrice));
-    final formKey = GlobalKey<FormState>();
-    double curLiters = initialLiters;
-    double curPrice = existingPrice;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final double previewLiters = (mode == 'add')
-              ? (existingLiters + curLiters)
-              : curLiters;
-          final double previewTotal = previewLiters * curPrice;
-
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            titlePadding: const EdgeInsets.fromLTRB(16, 16, 12, 0),
-            title: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xffdcefe3),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    LucideIcons.milk,
-                    size: 18,
-                    color: Color(0xff2d7a55),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  tooltip: T.t('Close'),
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: () => Navigator.of(dialogCtx).pop(false),
-                ),
-              ],
-            ),
-            content: Form(
-              key: formKey,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Existing Entry Banner & Mode Switcher (Always available)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xfff0fdf4),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xffbbf7d0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${T.t('Earlier Today')}:',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xff166534),
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                '${existingLiters.toStringAsFixed(2)} L • ₹${existingTotal.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xff166534),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ChoiceChip(
-                                  label: Text(
-                                    '+ ${T.t("Add with Last Entry")}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: mode == 'add'
-                                          ? Colors.white
-                                          : const Color(0xff166534),
-                                    ),
-                                  ),
-                                  selected: mode == 'add',
-                                  selectedColor: const Color(0xff2d7a55),
-                                  backgroundColor: Colors.white,
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setDialogState(() {
-                                        mode = 'add';
-                                        curLiters = defaultLiters;
-                                        litersCtrl.text = _formatLiters(curLiters);
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ChoiceChip(
-                                  label: Text(
-                                    T.t('Replace Entry'),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: mode == 'replace'
-                                          ? Colors.white
-                                          : Colors.grey.shade700,
-                                    ),
-                                  ),
-                                  selected: mode == 'replace',
-                                  selectedColor: Colors.orange.shade800,
-                                  backgroundColor: Colors.white,
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setDialogState(() {
-                                        mode = 'replace';
-                                        curLiters = existingLiters > 0 ? existingLiters : defaultLiters;
-                                        litersCtrl.text = _formatLiters(curLiters);
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    Row(
-                      children: [
-                        Material(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: curLiters > 0
-                                ? () {
-                                    setDialogState(() {
-                                      curLiters = (curLiters - 0.25).clamp(0.0, 999.0);
-                                      curLiters = double.parse(curLiters.toStringAsFixed(2));
-                                      litersCtrl.text = _formatLiters(curLiters);
-                                    });
-                                  }
-                                : null,
-                            child: SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: Icon(Icons.remove, color: Colors.red.shade400),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: litersCtrl,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: mode == 'add'
-                                  ? T.t('Liters to add (+)')
-                                  : T.t('Total Liters (Replace)'),
-                              suffixText: 'L',
-                            ),
-                            onChanged: (val) {
-                              final parsed = double.tryParse(val.trim());
-                              if (parsed != null && parsed >= 0) {
-                                setDialogState(() => curLiters = parsed);
-                              }
-                            },
-                            validator: (val) {
-                              if (val == null || val.trim().isEmpty) {
-                                return T.t('Required');
-                              }
-                              if (double.tryParse(val.trim()) == null) {
-                                return T.t('Invalid number');
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: const Color(0xffdcefe3),
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              setDialogState(() {
-                                curLiters = curLiters + 0.25;
-                                curLiters = double.parse(curLiters.toStringAsFixed(2));
-                                litersCtrl.text = _formatLiters(curLiters);
-                              });
-                            },
-                            child: const SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: Icon(Icons.add, color: Color(0xff2d7a55)),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Presets
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        _buildPresetChip(
-                          label: '+250 ml',
-                          onTap: () {
-                            setDialogState(() {
-                              curLiters = double.parse((curLiters + 0.25).toStringAsFixed(2));
-                              litersCtrl.text = _formatLiters(curLiters);
-                            });
-                          },
-                        ),
-                        _buildPresetChip(
-                          label: '+500 ml',
-                          onTap: () {
-                            setDialogState(() {
-                              curLiters = double.parse((curLiters + 0.50).toStringAsFixed(2));
-                              litersCtrl.text = _formatLiters(curLiters);
-                            });
-                          },
-                        ),
-                        _buildPresetChip(
-                          label: '+750 ml',
-                          onTap: () {
-                            setDialogState(() {
-                              curLiters = double.parse((curLiters + 0.75).toStringAsFixed(2));
-                              litersCtrl.text = _formatLiters(curLiters);
-                            });
-                          },
-                        ),
-                        _buildPresetChip(
-                          label: '+1 L',
-                          onTap: () {
-                            setDialogState(() {
-                              curLiters = double.parse((curLiters + 1.00).toStringAsFixed(2));
-                              litersCtrl.text = _formatLiters(curLiters);
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: priceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: T.t('Price per liter'),
-                        prefixText: '₹ ',
-                      ),
-                      onChanged: (val) {
-                        final parsed = double.tryParse(val.trim());
-                        if (parsed != null && parsed >= 0) {
-                          setDialogState(() => curPrice = parsed);
-                        }
-                      },
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return T.t('Required');
-                        }
-                        if (double.tryParse(val.trim()) == null) {
-                          return T.t('Invalid number');
-                        }
-                        return null;
-                      },
-                    ),
-
-                    // Final Total Preview Banner
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: mode == 'add' ? const Color(0xffecfdf5) : Colors.orange.shade50,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: mode == 'add' ? const Color(0xffa7f3d0) : Colors.orange.shade200,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '${T.t("Final Today")}: ${previewLiters.toStringAsFixed(2)} L',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                              color: mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900,
-                            ),
-                          ),
-                          Text(
-                            '₹${previewTotal.toStringAsFixed(2)}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            actions: [
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xff2d7a55),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(42),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: () {
-                  if (formKey.currentState?.validate() != true) return;
-                  Navigator.of(dialogCtx).pop(true);
-                },
-                child: Text(
-                  T.t('Save Entry'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+    final hasToday = customer['hasTodayEntry'] == true && customer['todayLiters'] != null;
+    final defaultPrice = _asDouble(customer['defaultPrice'] ?? customer['price']);
+    // Same dialog as the daily collection screen; the customer page records today's milk
+    await showMilkEntryDialog(
+      context,
+      controller: Get.find<DashboardController>(),
+      date: DateTime.now(),
+      customerId: customerId,
+      name: '${customer['name'] ?? customer['fullName'] ?? 'Customer'}'.trim(),
+      number: '${customer['uniqueNumber'] ?? ''}',
+      defaultLiters: _asDouble(customer['defaultLiters'] ?? customer['liters'], fallback: 1),
+      defaultPrice: hasToday ? _asDouble(customer['todayPrice'], fallback: defaultPrice) : defaultPrice,
+      existingEntry: hasToday
+          ? {
+              'liters': _asDouble(customer['todayLiters']),
+              'price': _asDouble(customer['todayPrice'], fallback: defaultPrice),
+              'total': _asDouble(customer['todayTotal']),
+            }
+          : null,
+      phoneNumber: '${customer['phoneNumber'] ?? ''}',
     );
-
-    litersCtrl.dispose();
-    priceCtrl.dispose();
-    if (saved != true || !context.mounted) return;
-
-    try {
-      final entryRes = await api.addMilkEntry(
-        customerId,
-        date: DateTime.now(),
-        liters: curLiters,
-        price: curPrice,
-        mode: mode,
-      );
-      if (!context.mounted) return;
-      await onChanged();
-      if (!context.mounted) return;
-      final savedLiters = entryRes['liters'] != null
-          ? double.tryParse('${entryRes['liters']}')?.toStringAsFixed(2) ?? curLiters.toStringAsFixed(2)
-          : curLiters.toStringAsFixed(2);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${T.t('Milk entry saved')} ($savedLiters L)'),
-          backgroundColor: const Color(0xff2d7a55),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
+    await onChanged();
   }
 
   Future<void> _edit(BuildContext context) async {
@@ -3177,12 +2715,14 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
               final double thisMonthPaid = summary != null
                   ? (double.tryParse('${summary['thisMonthPaid']}') ?? 0.0)
                   : (double.tryParse('${customer['thisMonthPaid']}') ?? 0.0);
-              final double pastDue = summary != null
-                  ? (double.tryParse('${summary['pastMonthsDue'] ?? summary['grossPastDue']}') ?? 0.0)
-                  : (double.tryParse('${customer['pastMonthsDue'] ?? customer['grossPastDue']}') ?? 0.0);
-              final double advCredit = summary != null
-                  ? (double.tryParse('${summary['advanceApplied'] ?? summary['grossPastAdvance']}') ?? 0.0)
-                  : (double.tryParse('${customer['advanceApplied'] ?? customer['grossPastAdvance']}') ?? 0.0);
+              // Carried in from earlier months, before this month's payment
+              final source = summary ?? customer;
+              final double openingDue = double.tryParse('${source['grossPastDue']}') ?? 0.0;
+              final double openingAdvance = double.tryParse('${source['grossPastAdvance']}') ?? 0.0;
+              const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              final now = DateTime.now();
+              final prevMonth = monthNames[(now.month + 10) % 12];
+              final nextMonth = monthNames[now.month % 12];
 
               return Card(
                 elevation: 0,
@@ -3330,21 +2870,54 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: const Color(0xffe2e8f0)),
                         ),
+                        // Plain amounts, no minus signs: what came in from last month,
+                        // this month's bill, what was paid, and where the balance goes.
+                        // The ledger already applies payment to old due first, extra becomes advance.
                         child: Column(
                           children: [
+                            if (openingDue > 0) ...[
+                              _buildBalanceRow('${T.t('Previous Due')} ($prevMonth)', '₹${openingDue.toStringAsFixed(2)}', const Color(0xffdc2626)),
+                              const SizedBox(height: 5),
+                            ] else if (openingAdvance > 0) ...[
+                              _buildBalanceRow('${T.t('Advance from')} $prevMonth', '₹${openingAdvance.toStringAsFixed(2)}', const Color(0xff16a34a)),
+                              const SizedBox(height: 5),
+                            ],
                             _buildBalanceRow(T.t('This Month Bill'), '₹${thisMonthBill.toStringAsFixed(2)}', const Color(0xff1e293b)),
-                            if (pastDue > 0) ...[
-                              const SizedBox(height: 5),
-                              _buildBalanceRow(T.t('Past Overdue'), '+₹${pastDue.toStringAsFixed(2)}', const Color(0xffdc2626)),
-                            ],
-                            if (advCredit > 0) ...[
-                              const SizedBox(height: 5),
-                              _buildBalanceRow(T.t('Advance Credit Applied'), '-₹${advCredit.toStringAsFixed(2)}', const Color(0xff16a34a)),
-                            ],
                             if (thisMonthPaid > 0) ...[
                               const SizedBox(height: 5),
-                              _buildBalanceRow(T.t('Amount Received'), '-₹${thisMonthPaid.toStringAsFixed(2)}', const Color(0xff2563eb)),
+                              _buildBalanceRow(T.t('Paid This Month'), '₹${thisMonthPaid.toStringAsFixed(2)}', const Color(0xff2563eb)),
                             ],
+                            const Divider(height: 14),
+                            Row(
+                              children: [
+                                Icon(
+                                  netDue > 0
+                                      ? Icons.arrow_forward_rounded
+                                      : (netAdv > 0 ? Icons.savings_outlined : Icons.check_circle_rounded),
+                                  size: 16,
+                                  color: netDue > 0
+                                      ? const Color(0xffdc2626)
+                                      : const Color(0xff16a34a),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    netDue > 0
+                                        ? '₹${netDue.toStringAsFixed(2)} ${T.t('due')} • ${T.t('added to')} $nextMonth ${T.t('bill')}'
+                                        : (netAdv > 0
+                                            ? '₹${netAdv.toStringAsFixed(2)} ${T.t('advance')} • ${T.t('used in')} $nextMonth ${T.t('bill')}'
+                                            : T.t('All paid')),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: netDue > 0
+                                          ? const Color(0xffb91c1c)
+                                          : const Color(0xff15803d),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),

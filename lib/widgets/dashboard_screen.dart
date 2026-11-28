@@ -160,17 +160,6 @@ class DashboardScreen extends StatelessWidget {
                         color: Colors.white,
                       ),
                     ),
-                    if (controller.ownerName.value.isNotEmpty)
-                      Text(
-                        '${T.t("Welcome back")}, ${controller.ownerName.value}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xffdcefe3),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
                   ],
                 ),
               ),

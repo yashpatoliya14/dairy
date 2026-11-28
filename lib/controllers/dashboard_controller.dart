@@ -377,12 +377,17 @@ class DashboardController extends GetxController {
     }
   }
 
-  /// Saves an other item for [customerId] on the selected date.
-  Future<bool> saveOtherItem(String customerId, String name, double amount) async {
+  /// Saves an other item for [customerId] on [date] (default: the selected date).
+  Future<bool> saveOtherItem(
+    String customerId,
+    String name,
+    double amount, {
+    DateTime? date,
+  }) async {
     try {
       await api.addOtherItem(
         customerId,
-        date: selectedDate.value,
+        date: date ?? selectedDate.value,
         name: name,
         amount: amount,
       );

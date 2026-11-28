@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/customer_search.dart';
 import 'customer_message_details_screen.dart';
 import 'dairy_milk_loader.dart';
 
@@ -31,7 +32,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   late DateTime _selectedDate;
   bool _loading = true;
   String _searchQuery = '';
-  String _selectedFilter = 'entry_done'; // 'entry_done', 'all', 'pending', 'sent', 'failed', 'no_entry'
+  String _selectedFilter = 'entry_done'; // 'entry_done', 'sent', 'all', 'failed'
 
   Map<String, dynamic>? _dailyData;
   String? _errorMessage;
@@ -103,7 +104,11 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       if (mounted) {
         setState(() {
           _dailyData = res;
-          if (!silent) _loading = false;
+          if (!silent) {
+            _loading = false;
+            // Open on what needs action: unsent entries, or else what was sent
+            _selectedFilter = _hasEntriesToSend(res) ? 'entry_done' : 'sent';
+          }
         });
       }
     } catch (e) {
@@ -116,6 +121,14 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         });
       }
     }
+  }
+
+  static bool _hasEntriesToSend(Map<String, dynamic> data) {
+    return (data['customers'] as List? ?? []).whereType<Map>().any((item) {
+      final status = '${item['messageLog']?['status'] ?? 'not_sent'}';
+      final isSent = status == 'sent' || status == 'opened_in_whatsapp';
+      return item['hasEntry'] == true && !isSent;
+    });
   }
 
   Future<void> _pickDate() async {
@@ -632,16 +645,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         .toList();
 
     return list.where((item) {
-      final customer = item['customer'] as Map? ?? {};
-      final name = '${customer['name'] ?? ''}'.toLowerCase();
-      final phone = '${customer['phoneNumber'] ?? ''}'.toLowerCase();
-      final number = '${customer['uniqueNumber'] ?? ''}'.toLowerCase();
-
-      // Search filter
-      final q = _searchQuery.toLowerCase().trim();
-      final matchesSearch =
-          q.isEmpty || name.contains(q) || phone.contains(q) || number.contains(q);
-      if (!matchesSearch) return false;
+      if (!matchesCustomerSearch(item['customer'] as Map? ?? {}, _searchQuery)) {
+        return false;
+      }
 
       // Category filter
       final status = '${item['messageLog']?['status'] ?? 'not_sent'}';
@@ -654,12 +660,8 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
           return hasEntry && !isSent;
         case 'sent':
           return isSent;
-        case 'pending':
-          return !isSent;
         case 'failed':
           return status == 'failed';
-        case 'no_entry':
-          return !hasEntry;
         case 'all':
         default:
           return true;
@@ -669,7 +671,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final summary = _dailyData?['summary'] as Map? ?? {};
     final dashboardCtrl = Get.isRegistered<DashboardController>()
         ? Get.find<DashboardController>()
         : null;
@@ -677,9 +678,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         ? dashboardCtrl.dairyName.value
         : '${_dailyData?['dairyName'] ?? ''}'.trim();
     final dairyName = dairy.isNotEmpty ? dairy : T.t('Dairy Desk');
-    final ownerName = dashboardCtrl != null && dashboardCtrl.ownerName.value.isNotEmpty
-        ? dashboardCtrl.ownerName.value
-        : '${_dailyData?['ownerName'] ?? ''}'.trim();
     final customers = _filteredCustomers();
 
     // Calculate dynamic counts across all customers
@@ -690,9 +688,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
     int countReadyToSend = 0;
     int countSent = 0;
-    int countPending = 0;
     int countFailed = 0;
-    int countNoEntry = 0;
     final int countAll = allCustomersRaw.length;
 
     for (final item in allCustomersRaw) {
@@ -702,9 +698,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
       if (hasEntry && !isSent) countReadyToSend++;
       if (isSent) countSent++;
-      if (!isSent) countPending++;
       if (status == 'failed') countFailed++;
-      if (!hasEntry) countNoEntry++;
     }
 
     // Eligible selected customers (valid phone and NOT sent)
@@ -758,17 +752,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 color: Colors.white,
               ),
             ),
-            if (ownerName.isNotEmpty)
-              Text(
-                '${T.t("Welcome back")}, $ownerName',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xffdcefe3),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
           ],
         ),
       ),
@@ -853,150 +836,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                     onPressed: _nextDay,
                   ),
                 ],
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Daily Summary Metrics Card (Compact & Professional)
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xffe2e8f0)),
-              ),
-              color: Colors.white,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(5),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xffe8f5e9),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Icon(
-                                  LucideIcons.milk,
-                                  size: 14,
-                                  color: Color(0xff2d7a55),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      T.t('Total Liters'),
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${summary['totalLiters'] ?? 0} L',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xff2d7a55),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(width: 1, height: 24, color: const Color(0xffe2e8f0)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(5),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xfff0fdf4),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Icon(
-                                  LucideIcons.indianRupee,
-                                  size: 14,
-                                  color: Color(0xff166534),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      T.t('Total Amount'),
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                    Text(
-                                      '₹${summary['totalAmount'] ?? 0}',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xff1f2937),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Container(height: 1, color: const Color(0xfff1f5f9)),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _SummaryBadge(
-                            label: T.t('Entries Done'),
-                            count: '${summary['completedEntriesCount'] ?? 0}/${summary['totalCustomers'] ?? 0}',
-                            color: const Color(0xff2d7a55),
-                          ),
-                        ),
-                        Expanded(
-                          child: _SummaryBadge(
-                            label: T.t('Entries Missing'),
-                            count: '${summary['missingEntriesCount'] ?? 0}',
-                            color: Colors.amber.shade900,
-                          ),
-                        ),
-                        Expanded(
-                          child: _SummaryBadge(
-                            label: T.t('Sent'),
-                            count: '${(summary['sentCount'] ?? 0) + (summary['openedCount'] ?? 0)}',
-                            color: Colors.teal.shade800,
-                          ),
-                        ),
-                        Expanded(
-                          child: _SummaryBadge(
-                            label: T.t('Pending'),
-                            count: '${(summary['pendingCount'] ?? 0) + (summary['notSentCount'] ?? 0)}',
-                            color: Colors.blueGrey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
             ),
 
@@ -1103,14 +942,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                   ),
                   const SizedBox(width: 6),
                   _FilterChip(
-                    label: T.t('Pending'),
-                    count: countPending,
-                    icon: LucideIcons.clock,
-                    selected: _selectedFilter == 'pending',
-                    onTap: () => setState(() => _selectedFilter = 'pending'),
-                  ),
-                  const SizedBox(width: 6),
-                  _FilterChip(
                     label: T.t('All'),
                     count: countAll,
                     icon: LucideIcons.users,
@@ -1127,14 +958,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                       onTap: () => setState(() => _selectedFilter = 'failed'),
                     ),
                   ],
-                  const SizedBox(width: 6),
-                  _FilterChip(
-                    label: T.t('No Entry'),
-                    count: countNoEntry,
-                    icon: LucideIcons.circleSlash,
-                    selected: _selectedFilter == 'no_entry',
-                    onTap: () => setState(() => _selectedFilter = 'no_entry'),
-                  ),
                 ],
               ),
             ),
@@ -1955,48 +1778,6 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               ),
             )
           : null,
-    );
-  }
-}
-
-class _SummaryBadge extends StatelessWidget {
-  const _SummaryBadge({
-    required this.label,
-    required this.count,
-    required this.color,
-  });
-
-  final String label;
-  final String count;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          count,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 1),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
     );
   }
 }
