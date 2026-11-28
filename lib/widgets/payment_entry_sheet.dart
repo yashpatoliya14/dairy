@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'app_date_picker.dart';
 
 import '../services/app_language.dart';
 
@@ -190,7 +191,7 @@ class _PaymentEntrySheetState extends State<PaymentEntrySheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(widget.year - 1),

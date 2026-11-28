@@ -7,6 +7,7 @@ import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import 'daily_collection_screen.dart';
+import 'app_date_picker.dart';
 import 'dairy_milk_loader.dart';
 import 'support_bottom_sheet.dart';
 
@@ -36,77 +37,12 @@ class DashboardScreen extends StatelessWidget {
     return '$weekday, ${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-  /// Calendar dialog styled in the app's green palette.
-  Future<DateTime?> _pickDate(BuildContext context) {
-    const brand = Color(0xff2d7a55);
-    const brandDark = Color(0xff1b4d36);
-    final base = Theme.of(context);
-    return showDatePicker(
-      context: context,
-      initialDate: controller.selectedDate.value,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
-      helpText: T.t('Select date'),
-      cancelText: T.t('Cancel'),
-      confirmText: T.t('Select'),
-      builder: (context, child) => Theme(
-        data: base.copyWith(
-          colorScheme: base.colorScheme.copyWith(
-            primary: brand,
-            onPrimary: Colors.white,
-            surface: Colors.white,
-            onSurface: const Color(0xff1f2937),
-          ),
-          datePickerTheme: DatePickerThemeData(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            elevation: 8,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            headerBackgroundColor: brandDark,
-            headerForegroundColor: Colors.white,
-            headerHelpStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              letterSpacing: .4,
-            ),
-            headerHeadlineStyle: GoogleFonts.spaceGrotesk(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-            ),
-            weekdayStyle: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Colors.grey.shade500,
-            ),
-            dayStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            dayShape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            todayBorder: const BorderSide(color: brand, width: 1.5),
-            todayForegroundColor: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.selected) ? Colors.white : brand,
-            ),
-            yearShape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            dividerColor: const Color(0xffe2e8f0),
-            cancelButtonStyle: TextButton.styleFrom(
-              foregroundColor: Colors.grey.shade700,
-              textStyle: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            confirmButtonStyle: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: brand,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              textStyle: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        child: child!,
-      ),
-    );
-  }
+  Future<DateTime?> _pickDate(BuildContext context) => showAppDatePicker(
+        context: context,
+        initialDate: controller.selectedDate.value,
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now().add(const Duration(days: 30)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -255,19 +191,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               // Thin progress line while another day's figures load
-              SizedBox(
-                height: 3,
-                child: controller.dateLoading.value
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: const LinearProgressIndicator(
-                          minHeight: 3,
-                          backgroundColor: Color(0xffdcefe3),
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xff2d7a55)),
-                        ),
-                      )
-                    : null,
-              ),
+              DateSwitchProgressLine(active: controller.dateLoading.value),
               const SizedBox(height: 13),
 
               // Figures fade and show a spinner so old numbers aren't mistaken for the new day

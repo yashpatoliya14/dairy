@@ -317,7 +317,7 @@ void main() {
       expect(controller.billTotalAmount, 62.0);
     });
 
-    testWidgets('MonthlyEntriesScreen displays small professional bill FIRST, then milk table', (tester) async {
+    testWidgets('MonthlyEntriesScreen shows the bill first, then balance and the month calendar', (tester) async {
       final now = DateTime.now();
       final monthData = {
         'year': now.year,
@@ -362,21 +362,24 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      // 1. FIRST: Small Professional Bill Card
-      expect(find.text('Gokul Dairy'), findsOneWidget);
+      // 1. FIRST: bill card — four boxes + WhatsApp only (no dairy header, copy or payment buttons)
+      expect(find.text('Gokul Dairy'), findsNothing);
+      expect(find.text('Copy Bill'), findsNothing);
       expect(find.text('Send WhatsApp Bill'), findsOneWidget);
-      expect(find.text('Copy Bill'), findsOneWidget);
       expect(find.text('Total Liters'), findsOneWidget);
       expect(find.text('4.00 L'), findsOneWidget);
       expect(find.text('Rate per Liter'), findsOneWidget);
       expect(find.text('Delivery Days'), findsOneWidget);
       expect(find.text('Total Amount'), findsOneWidget);
 
-      // 2. THEN: Table Column Headers
-      expect(find.text('DATE / DAY'), findsOneWidget);
-      expect(find.text('LITERS (L)'), findsOneWidget);
-      expect(find.text('RATE (₹)'), findsOneWidget);
-      expect(find.text('TOTAL (₹)'), findsOneWidget);
+      // 2. THEN: balance overview
+      expect(find.text('Balance Overview'), findsOneWidget);
+
+      // 3. THEN: month calendar instead of row-by-row table
+      expect(find.text('SUN'), findsOneWidget);
+      expect(find.text('SAT'), findsOneWidget);
+      expect(find.text('2.0L'), findsNWidgets(2)); // days 1 and 2
+      expect(find.text('DATE / DAY'), findsNothing);
 
       // Clean up Get instance tag created by screen
       Get.reset();

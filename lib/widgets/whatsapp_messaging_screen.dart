@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'app_date_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../controllers/dashboard_controller.dart';
@@ -132,7 +133,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
@@ -701,33 +702,12 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       if (status == 'failed') countFailed++;
     }
 
-    // Eligible selected customers (valid phone and NOT sent)
-    final eligibleSelected = customers.where((c) {
-      final cid = '${c['customer']['id']}';
-      final customer = c['customer'] as Map? ?? {};
-      final log = c['messageLog'] as Map? ?? {};
-      final status = '${log['status'] ?? 'not_sent'}';
-      final isSent = status == 'sent' || status == 'opened_in_whatsapp';
-      return _selectedCustomerIds.contains(cid) &&
-          _hasValidPhone(customer) &&
-          !isSent;
-    }).toList();
-
-    // All eligible customers in current filtered list
-    final allEligibleInView = customers.where((c) {
-      final cust = c['customer'] as Map? ?? {};
-      final log = c['messageLog'] as Map? ?? {};
-      final status = '${log['status'] ?? 'not_sent'}';
-      final isSent = status == 'sent' || status == 'opened_in_whatsapp';
-      return _hasValidPhone(cust) && !isSent;
-    }).toList();
-
-    final allEligibleIds = allEligibleInView
-        .map((c) => '${c['customer']['id']}')
-        .toSet();
-
-    final allEligibleSelected = allEligibleIds.isNotEmpty &&
-        allEligibleIds.every((id) => _selectedCustomerIds.contains(id));
+    // Selection is unrestricted; the server skips customers without a valid phone
+    final visibleIds = customers.map((c) => '${c['customer']['id']}').toSet();
+    final selectedItems = customers
+        .where((c) => _selectedCustomerIds.contains('${c['customer']['id']}'))
+        .toList();
+    final allSelected = visibleIds.isNotEmpty && visibleIds.every(_selectedCustomerIds.contains);
 
     final isToday = _formattedDate ==
         DateTime.now().toIso8601String().substring(0, 10);
@@ -839,7 +819,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               ),
             ),
 
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
+            DateSwitchProgressLine(active: _loading),
+            const SizedBox(height: 4),
 
             // Search Bar & Selection Button
             Row(
@@ -1056,216 +1038,55 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 ),
               ),
 
-            // Bulk Mode Action Banner (if active)
+            // Selection bar: select all + send
             if (_selectionMode)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+              Container(
                 margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: allEligibleSelected && eligibleSelected.isNotEmpty
-                        ? [
-                            const Color(0xff14532d),
-                            const Color(0xff166534),
-                          ]
-                        : [
-                            const Color(0xfff0fdf4),
-                            const Color(0xffdcfce7),
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: const Color(0xfff0fdf4),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: allEligibleSelected && eligibleSelected.isNotEmpty
-                        ? const Color(0xff4ade80)
-                        : const Color(0xff86efac),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: allEligibleSelected && eligibleSelected.isNotEmpty
-                          ? const Color(0xff166534).withValues(alpha: 0.25)
-                          : const Color(0xff22c55e).withValues(alpha: 0.08),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  border: Border.all(color: const Color(0xff86efac)),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                ? const Color(0xff22c55e)
-                                : const Color(0xffbbf7d0),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            allEligibleSelected && eligibleSelected.isNotEmpty
-                                ? LucideIcons.checkCheck
-                                : LucideIcons.users,
-                            size: 15,
-                            color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                ? Colors.white
-                                : const Color(0xff14532d),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                allEligibleSelected && eligibleSelected.isNotEmpty
-                                    ? '${eligibleSelected.length} ${T.t('All Eligible Selected')}'
-                                    : '${_selectedCustomerIds.length} ${T.t('Selected')} • ${eligibleSelected.length} ${T.t('Eligible')}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                  color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                      ? Colors.white
-                                      : const Color(0xff14532d),
-                                ),
-                              ),
-                              Text(
-                                allEligibleSelected && eligibleSelected.isNotEmpty
-                                    ? T.t('Ready to send WhatsApp delivery updates')
-                                    : (allEligibleIds.isEmpty
-                                        ? T.t('No unsent eligible customers')
-                                        : '${allEligibleIds.length - eligibleSelected.length} ${T.t('eligible remaining')}'),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                      ? const Color(0xffbbf7d0)
-                                      : const Color(0xff166534),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        InkWell(
-                          onTap: () {
-                            setState(() {
-                              if (allEligibleSelected) {
-                                _selectedCustomerIds.clear();
-                              } else {
-                                _selectedCustomerIds.addAll(allEligibleIds);
-                              }
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                  ? Colors.white
-                                  : const Color(0xff166534),
-                              borderRadius: BorderRadius.circular(8),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 3,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  allEligibleSelected && eligibleSelected.isNotEmpty
-                                      ? LucideIcons.x
-                                      : LucideIcons.checkCheck,
-                                  size: 12,
-                                  color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                      ? const Color(0xff14532d)
-                                      : Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  allEligibleSelected && eligibleSelected.isNotEmpty
-                                      ? T.t('Deselect All')
-                                      : T.t('Select All Eligible'),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                        ? const Color(0xff14532d)
-                                        : Colors.white,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                    Checkbox(
+                      value: allSelected,
+                      activeColor: const Color(0xff2d7a55),
+                      onChanged: (v) => setState(() {
+                        if (v == true) {
+                          _selectedCustomerIds.addAll(visibleIds);
+                        } else {
+                          _selectedCustomerIds.clear();
+                        }
+                      }),
                     ),
-                    if (_selectedCustomerIds.length > eligibleSelected.length)
-                      Container(
-                        margin: const EdgeInsets.only(top: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: allEligibleSelected && eligibleSelected.isNotEmpty
-                              ? Colors.black.withValues(alpha: 0.25)
-                              : Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                ? const Color(0xff86efac).withValues(alpha: 0.3)
-                                : Colors.amber.shade200,
-                          ),
-                        ),
-                        child: Text(
-                          'ℹ️ ${_selectedCustomerIds.length - eligibleSelected.length} ${T.t('selected customer(s) already sent or missing today\'s entry (skipped).')}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: allEligibleSelected && eligibleSelected.isNotEmpty
-                                ? const Color(0xfffef08a)
-                                : Colors.amber.shade900,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                    Text(
+                      T.t('Select all'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: Color(0xff14532d),
                       ),
-                    const SizedBox(height: 6),
+                    ),
+                    const Spacer(),
                     FilledButton.icon(
-                      onPressed: eligibleSelected.isEmpty || _bulkSending
+                      onPressed: selectedItems.isEmpty || _bulkSending
                           ? null
-                          : () => _sendBulkToSelected(eligibleSelected),
+                          : () => _sendBulkToSelected(selectedItems),
                       icon: _bulkSending
                           ? DairyMilkLoader.mini(color: Colors.white, size: 16)
                           : const Icon(LucideIcons.send, size: 15),
                       label: Text(
-                        _bulkSending
-                            ? T.t('Sending WhatsApp SMS...')
-                            : (eligibleSelected.isEmpty
-                                ? T.t('Select eligible customers above')
-                                : '${T.t('Send WhatsApp SMS')} (${eligibleSelected.length} ${T.t('Customers')})'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
+                        '${T.t('Send')} (${selectedItems.length})',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                       style: FilledButton.styleFrom(
-                        backgroundColor: allEligibleSelected && eligibleSelected.isNotEmpty
-                            ? const Color(0xff22c55e)
-                            : const Color(0xff166534),
+                        backgroundColor: const Color(0xff2d7a55),
                         foregroundColor: Colors.white,
                         disabledBackgroundColor: Colors.grey.shade300,
-                        disabledForegroundColor: Colors.grey.shade600,
-                        minimumSize: const Size.fromHeight(36),
-                        padding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
-                        elevation: eligibleSelected.isEmpty ? 0 : 2,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                        minimumSize: const Size(0, 36),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                     ),
                   ],
@@ -1762,15 +1583,15 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
           ],
         ),
       ),
-      floatingActionButton: _selectionMode && eligibleSelected.isNotEmpty
+      floatingActionButton: _selectionMode && selectedItems.isNotEmpty
           ? FloatingActionButton.extended(
-              onPressed: _bulkSending ? null : () => _sendBulkToSelected(eligibleSelected),
+              onPressed: _bulkSending ? null : () => _sendBulkToSelected(selectedItems),
               backgroundColor: const Color(0xff2d7a55),
               icon: _bulkSending
                   ? DairyMilkLoader.mini(color: Colors.white, size: 20)
                   : const Icon(LucideIcons.send, color: Colors.white),
               label: Text(
-                '${T.t('Send to')} ${eligibleSelected.length} ${T.t('eligible')}',
+                '${T.t('Send to')} ${selectedItems.length} ${T.t('Customers')}',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.white,

@@ -3,67 +3,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
+import 'dairy_milk_loader.dart';
 
-/// Milk entry dialog shared by the daily collection screen and the customer page:
-/// clear Add / Replace choice, liters and price, optional other item.
-Widget _buildModeOption({
-  required bool selected,
-  required IconData icon,
-  required String title,
-  required String detail,
-  required Color color,
-  required VoidCallback onTap,
-}) {
-  return Material(
-    color: selected ? color : Colors.white,
-    borderRadius: BorderRadius.circular(12),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? color : const Color(0xffcbd5e1),
-            width: selected ? 2 : 1.2,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              selected ? Icons.check_circle : icon,
-              size: 22,
-              color: selected ? Colors.white : color,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : const Color(0xff1f2937),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              detail,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.white.withValues(alpha: 0.9) : Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
+/// Milk entry sheet shared by the daily collection screen and the customer page.
+/// Opens from the bottom and scrolls, so any number of other items fit.
 Future<void> showMilkEntryDialog(
   BuildContext context, {
   required DashboardController controller,
@@ -76,454 +19,558 @@ Future<void> showMilkEntryDialog(
   Map? existingEntry,
   String? phoneNumber,
 }) async {
-  final double existingLiters =
-      (existingEntry?['liters'] as num?)?.toDouble() ?? 0.0;
-  final double existingPrice =
-      (existingEntry?['price'] as num?)?.toDouble() ?? defaultPrice;
-  final double existingTotal = (existingEntry?['total'] as num?)?.toDouble() ??
-      (existingLiters * existingPrice);
-
-  String mode = 'add'; // 'add' (accumulate with last entry) or 'replace'
-
-  final initialLiters = (existingEntry != null)
-      ? defaultLiters
-      : defaultLiters;
-  final litersCtrl = TextEditingController(
-    text: initialLiters.toStringAsFixed(2),
-  );
-  final priceCtrl = TextEditingController(
-    text: existingPrice.toStringAsFixed(2),
-  );
-  final formKey = GlobalKey<FormState>();
-  double curLiters = initialLiters;
-  double curPrice = existingPrice;
-  // Optional extra purchase (ghee, paneer...) billed separately from milk
-  final showOtherItem = controller.otherItemsEnabled.value;
-  final itemNameCtrl = TextEditingController();
-  final itemAmountCtrl = TextEditingController();
-  double curItemAmount = 0;
-
-  final saved = await showDialog<bool>(
+  final messenger = ScaffoldMessenger.of(context);
+  final result = await showModalBottomSheet<_SaveResult>(
     context: context,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (ctx, setDialogState) {
-        final double previewLiters = (mode == 'add')
-            ? (existingLiters + curLiters)
-            : curLiters;
-        final double previewTotal = previewLiters * curPrice;
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _MilkEntrySheet(
+      controller: controller,
+      date: date,
+      customerId: customerId,
+      name: name,
+      defaultLiters: defaultLiters,
+      defaultPrice: defaultPrice,
+      existingLiters: (existingEntry?['liters'] as num?)?.toDouble() ?? 0.0,
+      existingPrice: (existingEntry?['price'] as num?)?.toDouble() ?? defaultPrice,
+    ),
+  );
+  if (result == null) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(result.message),
+      backgroundColor: result.ok ? const Color(0xff2d7a55) : Colors.red.shade700,
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 2),
+    ),
+  );
+}
 
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          titlePadding: const EdgeInsets.fromLTRB(16, 16, 12, 0),
-          title: Row(
+class _SaveResult {
+  const _SaveResult(this.message, {this.ok = true});
+  final String message;
+  final bool ok;
+}
+
+class _ItemRow {
+  final name = TextEditingController();
+  final amount = TextEditingController();
+  double get value => double.tryParse(amount.text.trim()) ?? 0;
+  bool get isBlank => name.text.trim().isEmpty && amount.text.trim().isEmpty;
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+  }
+}
+
+class _MilkEntrySheet extends StatefulWidget {
+  const _MilkEntrySheet({
+    required this.controller,
+    required this.date,
+    required this.customerId,
+    required this.name,
+    required this.defaultLiters,
+    required this.defaultPrice,
+    required this.existingLiters,
+    required this.existingPrice,
+  });
+
+  final DashboardController controller;
+  final DateTime? date;
+  final String customerId;
+  final String name;
+  final double defaultLiters;
+  final double defaultPrice;
+  final double existingLiters;
+  final double existingPrice;
+
+  @override
+  State<_MilkEntrySheet> createState() => _MilkEntrySheetState();
+}
+
+class _MilkEntrySheetState extends State<_MilkEntrySheet> {
+  static const _brand = Color(0xff2d7a55);
+  final _formKey = GlobalKey<FormState>();
+  late final _litersCtrl = TextEditingController(text: widget.defaultLiters.toStringAsFixed(2));
+  late final _priceCtrl = TextEditingController(text: widget.existingPrice.toStringAsFixed(2));
+  late double _liters = widget.defaultLiters;
+  late double _price = widget.existingPrice;
+  String _mode = 'add'; // 'add' sums with today's earlier entry, 'replace' overwrites it
+  final _items = <_ItemRow>[_ItemRow()];
+  bool _itemsOnly = false; // skips milk validation for "Save Items Only"
+  String? _itemsError;
+  String? _saving; // 'entry' | 'items'
+
+  bool get _showItems => widget.controller.otherItemsEnabled.value;
+  double get _itemsTotal => _items.fold(0, (sum, i) => sum + i.value);
+
+  @override
+  void dispose() {
+    _litersCtrl.dispose();
+    _priceCtrl.dispose();
+    for (final i in _items) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  void _setLiters(double v) => setState(() {
+        _liters = double.parse(v.clamp(0.0, 999.0).toStringAsFixed(2));
+        _litersCtrl.text = _liters.toStringAsFixed(2);
+      });
+
+  List<_ItemRow> get _filledItems => _items.where((i) => !i.isBlank).toList();
+
+  Future<void> _save({required bool itemsOnly}) async {
+    setState(() {
+      _itemsOnly = itemsOnly;
+      _itemsError = null;
+    });
+    if (_formKey.currentState?.validate() != true) return;
+    final items = _filledItems;
+    if (itemsOnly && items.isEmpty) {
+      setState(() => _itemsError = T.t('Add at least one item'));
+      return;
+    }
+
+    setState(() => _saving = itemsOnly ? 'items' : 'entry');
+    final c = widget.controller;
+    // Milk and every item save in parallel: one wait instead of one per row
+    final results = await Future.wait([
+      if (!itemsOnly)
+        c.saveCustomerMilkEntry(widget.customerId, _liters, _price, mode: _mode, date: widget.date),
+      for (final i in items)
+        c.saveOtherItem(widget.customerId, i.name.text.trim(), i.value, date: widget.date),
+    ]);
+    if (!mounted) return;
+
+    final milkOk = itemsOnly || results.first;
+    final itemResults = itemsOnly ? results : results.skip(1).toList();
+    final failedItems = itemResults.where((ok) => !ok).length;
+    final savedItems = items.length - failedItems;
+
+    if (!milkOk && savedItems == 0) {
+      setState(() => _saving = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(T.t('Could not save milk entry.')), backgroundColor: Colors.red.shade700),
+      );
+      return;
+    }
+
+    final finalLiters = _mode == 'add' ? widget.existingLiters + _liters : _liters;
+    final parts = <String>[
+      if (!itemsOnly && milkOk) '${finalLiters.toStringAsFixed(2)} L • ₹${(finalLiters * _price).toStringAsFixed(2)}',
+      if (savedItems > 0) '$savedItems ${T.t('item(s)')} ₹${_itemsTotal.toStringAsFixed(2)}',
+    ];
+    final failed = !milkOk || failedItems > 0;
+    Navigator.of(context).pop(_SaveResult(
+      failed
+          ? '${widget.name}: ${parts.join('  +  ')}  •  ${T.t('Some items could not be saved.')}'
+          : '${widget.name}: ${parts.join('  +  ')}',
+      ok: !failed,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasExisting = widget.existingLiters > 0;
+    final previewLiters = _mode == 'add' ? widget.existingLiters + _liters : _liters;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(6),
+                width: 40,
+                height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xffdcefe3),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  LucideIcons.milk,
-                  size: 18,
-                  color: Color(0xff2d7a55),
+                  color: const Color(0xffcbd5e1),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: T.t('Close'),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => Navigator.of(dialogCtx).pop(false),
-              ),
-            ],
-          ),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Add vs Replace: only meaningful when today already has milk
-                  if (existingLiters > 0) ...[
-                    Text(
-                      '${T.t('Earlier Today')}: ${existingLiters.toStringAsFixed(2)} L • ₹${existingTotal.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xff475569),
-                        fontSize: 12.5,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xffdcefe3),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(LucideIcons.milk, size: 18, color: _brand),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      tooltip: T.t('Close'),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Add vs Replace: only meaningful when today already has milk
+                      if (hasExisting) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _modeOption(
+                                selected: _mode == 'add',
+                                icon: Icons.add_circle_outline,
+                                title: T.t('Add Entry'),
+                                detail: '${widget.existingLiters.toStringAsFixed(2)} L + ${T.t('new')}',
+                                color: _brand,
+                                onTap: () {
+                                  _mode = 'add';
+                                  _setLiters(widget.defaultLiters);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _modeOption(
+                                selected: _mode == 'replace',
+                                icon: Icons.swap_horiz_rounded,
+                                title: T.t('Replace Entry'),
+                                detail: T.t('Set new total'),
+                                color: const Color(0xffc2410c),
+                                onTap: () {
+                                  _mode = 'replace';
+                                  _setLiters(widget.existingLiters);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      Row(
+                        children: [
+                          _stepButton(Icons.remove, Colors.red.shade50, Colors.red.shade400,
+                              _liters > 0 ? () => _setLiters(_liters - 0.25) : null),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _litersCtrl,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                labelText: _mode == 'add' ? T.t('Liters to add (+)') : T.t('Total Liters (Replace)'),
+                                suffixText: 'L',
+                              ),
+                              onChanged: (val) {
+                                final parsed = double.tryParse(val.trim());
+                                if (parsed != null && parsed >= 0) setState(() => _liters = parsed);
+                              },
+                              validator: (val) => _itemsOnly ? null : _numberError(val),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _stepButton(Icons.add, const Color(0xffdcefe3), _brand, () => _setLiters(_liters + 0.25)),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _priceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(labelText: T.t('Price per liter'), prefixText: '₹ '),
+                        onChanged: (val) {
+                          final parsed = double.tryParse(val.trim());
+                          if (parsed != null && parsed >= 0) setState(() => _price = parsed);
+                        },
+                        validator: (val) => _itemsOnly ? null : _numberError(val),
+                      ),
+                      const SizedBox(height: 12),
+                      _previewBanner(previewLiters),
+                      if (_showItems) _itemsSection(),
+                    ],
+                  ),
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Row(
+                    children: [
+                      if (_showItems) ...[
                         Expanded(
-                          child: _buildModeOption(
-                            selected: mode == 'add',
-                            icon: Icons.add_circle_outline,
-                            title: T.t('Add Entry'),
-                            detail: '${existingLiters.toStringAsFixed(2)} L + ${T.t('new')}',
-                            color: const Color(0xff2d7a55),
-                            onTap: () => setDialogState(() {
-                              mode = 'add';
-                              curLiters = defaultLiters;
-                              litersCtrl.text = defaultLiters.toStringAsFixed(2);
-                            }),
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xffb45309),
+                              side: const BorderSide(color: Color(0xfffcd34d)),
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _saving != null ? null : () => _save(itemsOnly: true),
+                            child: _saving == 'items'
+                                ? DairyMilkLoader.mini(color: const Color(0xffb45309), size: 20)
+                                : Text(T.t('Save Items Only'), style: const TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildModeOption(
-                            selected: mode == 'replace',
-                            icon: Icons.swap_horiz_rounded,
-                            title: T.t('Replace Entry'),
-                            detail: T.t('Set new total'),
-                            color: const Color(0xffc2410c),
-                            onTap: () => setDialogState(() {
-                              mode = 'replace';
-                              curLiters = existingLiters;
-                              litersCtrl.text = curLiters.toStringAsFixed(2);
-                            }),
-                          ),
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-
-                  Row(
-                    children: [
-                      Material(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: curLiters > 0
-                              ? () {
-                                  setDialogState(() {
-                                    curLiters = (curLiters - 0.25).clamp(0.0, 999.0);
-                                    curLiters = double.parse(curLiters.toStringAsFixed(2));
-                                    litersCtrl.text = curLiters.toStringAsFixed(2);
-                                  });
-                                }
-                              : null,
-                          child: SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Icon(Icons.remove, color: Colors.red.shade400),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       Expanded(
-                        child: TextFormField(
-                          controller: litersCtrl,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _brand,
+                            minimumSize: const Size.fromHeight(46),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: mode == 'add'
-                                ? T.t('Liters to add (+)')
-                                : T.t('Total Liters (Replace)'),
-                            suffixText: 'L',
-                          ),
-                          onChanged: (val) {
-                            final parsed = double.tryParse(val.trim());
-                            if (parsed != null && parsed >= 0) {
-                              setDialogState(() => curLiters = parsed);
-                            }
-                          },
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return T.t('Required');
-                            }
-                            if (double.tryParse(val.trim()) == null) {
-                              return T.t('Invalid number');
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Material(
-                        color: const Color(0xffdcefe3),
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            setDialogState(() {
-                              curLiters = curLiters + 0.25;
-                              curLiters = double.parse(curLiters.toStringAsFixed(2));
-                              litersCtrl.text = curLiters.toStringAsFixed(2);
-                            });
-                          },
-                          child: const SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Icon(Icons.add, color: Color(0xff2d7a55)),
-                          ),
+                          onPressed: _saving != null ? null : () => _save(itemsOnly: false),
+                          child: _saving == 'entry'
+                              ? DairyMilkLoader.mini(color: Colors.white, size: 20)
+                              : Text(T.t('Save Entry'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: priceCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: T.t('Price per liter'),
-                      prefixText: '₹ ',
-                    ),
-                    onChanged: (val) {
-                      final parsed = double.tryParse(val.trim());
-                      if (parsed != null && parsed >= 0) {
-                        setDialogState(() => curPrice = parsed);
-                      }
-                    },
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return T.t('Required');
-                      }
-                      if (double.tryParse(val.trim()) == null) {
-                        return T.t('Invalid number');
-                      }
-                      return null;
-                    },
+  String? _numberError(String? val) {
+    if (val == null || val.trim().isEmpty) return T.t('Required');
+    if (double.tryParse(val.trim()) == null) return T.t('Invalid number');
+    return null;
+  }
+
+  Widget _previewBanner(double previewLiters) {
+    final color = _mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _mode == 'add' ? const Color(0xffecfdf5) : Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _mode == 'add' ? const Color(0xffa7f3d0) : Colors.orange.shade200),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            '${T.t("Final Today")}: ${previewLiters.toStringAsFixed(2)} L',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: color),
+          ),
+          Text(
+            '₹${(previewLiters * _price).toStringAsFixed(2)}',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemsSection() {
+    const amber = Color(0xff92400e);
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xfffffbeb),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xfffde68a)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.shoppingBag, size: 15, color: Color(0xffb45309)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  T.t('Other Items Purchased'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: amber),
+                ),
+              ),
+              if (_itemsTotal > 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    '₹${_itemsTotal.toStringAsFixed(2)}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: amber),
                   ),
-
-                  if (showOtherItem) ...[
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        const Icon(LucideIcons.shoppingBag, size: 15, color: Color(0xffb45309)),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${T.t('Other item')} (${T.t('optional')})',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff92400e),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: TextFormField(
-                            controller: itemNameCtrl,
-                            textCapitalization: TextCapitalization.sentences,
-                            maxLength: 120,
-                            decoration: InputDecoration(
-                              labelText: T.t('Item name'),
-                              hintText: T.t('e.g. Ghee'),
-                              counterText: '',
-                            ),
-                            validator: (val) {
-                              final hasAmount = itemAmountCtrl.text.trim().isNotEmpty;
-                              if (hasAmount && (val == null || val.trim().isEmpty)) {
-                                return T.t('Required');
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: itemAmountCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: InputDecoration(
-                              labelText: T.t('Price'),
-                              prefixText: '₹ ',
-                            ),
-                            onChanged: (val) => setDialogState(
-                              () => curItemAmount = double.tryParse(val.trim()) ?? 0,
-                            ),
-                            validator: (val) {
-                              final text = val?.trim() ?? '';
-                              if (text.isEmpty) {
-                                return itemNameCtrl.text.trim().isNotEmpty
-                                    ? T.t('Required')
-                                    : null;
-                              }
-                              final parsed = double.tryParse(text);
-                              if (parsed == null || parsed <= 0) {
-                                return T.t('Invalid number');
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-
-                  // Final Total Preview Banner
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: mode == 'add' ? const Color(0xffecfdf5) : Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: mode == 'add' ? const Color(0xffa7f3d0) : Colors.orange.shade200,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final item in _items)
+            Padding(
+              key: ObjectKey(item),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: item.name,
+                      textCapitalization: TextCapitalization.sentences,
+                      maxLength: 120,
+                      decoration: InputDecoration(
+                        labelText: T.t('Item name'),
+                        hintText: T.t('e.g. Ghee'),
+                        counterText: '',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${T.t("Final Today")}: ${previewLiters.toStringAsFixed(2)} L',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                            color: mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900,
-                          ),
-                        ),
-                        Text(
-                          '₹${previewTotal.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                            color: mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900,
-                          ),
-                        ),
-                      ],
+                      validator: (val) =>
+                          item.amount.text.trim().isNotEmpty && (val == null || val.trim().isEmpty)
+                              ? T.t('Required')
+                              : null,
                     ),
                   ),
-                  if (showOtherItem && curItemAmount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        '+ ${T.t('Other item')}: ₹${curItemAmount.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff92400e),
-                        ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      controller: item.amount,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: T.t('Price'),
+                        prefixText: '₹ ',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
                       ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (val) {
+                        final text = val?.trim() ?? '';
+                        if (text.isEmpty) return item.name.text.trim().isNotEmpty ? T.t('Required') : null;
+                        final parsed = double.tryParse(text);
+                        return parsed == null || parsed <= 0 ? T.t('Invalid number') : null;
+                      },
                     ),
+                  ),
+                  IconButton(
+                    tooltip: T.t('Delete'),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close, size: 18, color: Colors.grey.shade500),
+                    onPressed: () => setState(() {
+                      _items.remove(item);
+                      item.dispose();
+                      if (_items.isEmpty) _items.add(_ItemRow());
+                    }),
+                  ),
                 ],
               ),
             ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-          actions: [
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xff2d7a55),
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(42),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onPressed: () {
-                if (formKey.currentState?.validate() != true) return;
-                Navigator.of(dialogCtx).pop(true);
-              },
-              child: Text(
-                T.t('Save Entry'),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+          if (_itemsError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(_itemsError!, style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
             ),
-          ],
-        );
-      },
-    ),
-  );
-
-  if (saved == true) {
-    final inputLiters = double.tryParse(litersCtrl.text.trim()) ?? defaultLiters;
-    final inputPrice = double.tryParse(priceCtrl.text.trim()) ?? defaultPrice;
-
-    final itemName = itemNameCtrl.text.trim();
-    final itemAmount = double.tryParse(itemAmountCtrl.text.trim()) ?? 0;
-    final hasItem = showOtherItem && itemName.isNotEmpty && itemAmount > 0;
-
-    // Milk and item save in parallel: one round trip of waiting, not two
-    final results = await Future.wait([
-      controller.saveCustomerMilkEntry(
-        customerId,
-        inputLiters,
-        inputPrice,
-        mode: mode,
-        date: date,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: const Color(0xffb45309)),
+              onPressed: () => setState(() => _items.add(_ItemRow())),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(T.t('Add item'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
       ),
-      if (hasItem) controller.saveOtherItem(customerId, itemName, itemAmount, date: date),
-    ]);
-    final success = results.first;
-    final itemSaved = hasItem && results.length > 1 && results[1];
-
-    final double finalLiters = (mode == 'add')
-        ? (existingLiters + inputLiters)
-        : inputLiters;
-    final double finalTotal = finalLiters * inputPrice;
-
-    if (context.mounted && hasItem && !itemSaved) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${T.t('Could not save other item.')} ($itemName)'),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
-    }
-
-    if (context.mounted) {
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '$name: ${finalLiters.toStringAsFixed(2)} L • ₹${finalTotal.toStringAsFixed(2)}'
-              '${itemSaved ? '  +  $itemName ₹${itemAmount.toStringAsFixed(2)}' : ''}',
-            ),
-            backgroundColor: const Color(0xff2d7a55),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(T.t('Could not save milk entry.')),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
-      }
-    }
+    );
   }
 
-  litersCtrl.dispose();
-  priceCtrl.dispose();
-  itemNameCtrl.dispose();
-  itemAmountCtrl.dispose();
+  Widget _stepButton(IconData icon, Color bg, Color fg, VoidCallback? onTap) => Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: SizedBox(width: 44, height: 44, child: Icon(icon, color: fg)),
+        ),
+      );
+
+  /// Medium-size Add / Replace option.
+  Widget _modeOption({
+    required bool selected,
+    required IconData icon,
+    required String title,
+    required String detail,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? color : Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(onTap),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? color : const Color(0xffcbd5e1), width: selected ? 1.6 : 1),
+          ),
+          child: Row(
+            children: [
+              Icon(selected ? Icons.check_circle : icon, size: 18, color: selected ? Colors.white : color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? Colors.white : const Color(0xff1f2937),
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? Colors.white.withValues(alpha: 0.9) : Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

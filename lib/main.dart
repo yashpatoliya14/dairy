@@ -17,6 +17,7 @@ import 'services/notification_service.dart';
 import 'views/app_update_screen.dart';
 import 'views/bulk_add_customers_screen.dart';
 import 'widgets/dairy_milk_loader.dart';
+import 'widgets/balance_overview_card.dart';
 import 'widgets/dashboard_screen.dart';
 import 'widgets/milk_entry_dialog.dart';
 import 'widgets/monthly_entries_screen.dart';
@@ -2401,30 +2402,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
     }
   }
 
-  Widget _buildBalanceRow(String label, String value, Color valueColor) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-            color: Colors.grey.shade600,
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: valueColor,
-          ),
-        ),
-      ],
-    );
-  }
-
   Future<void> _editCustomer() async {
     final updated = await Get.to<bool>(
       () => EditCustomerPage(api: widget.api, customer: _customer),
@@ -2687,247 +2664,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
             ),
             const SizedBox(height: 12),
 
-            // ACCOUNT BALANCE & LEDGER OVERVIEW
-            Builder(builder: (ctx) {
-              if (!_summaryLoaded && _billSummary == null) {
-                return Card(
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: const Color(0xffe2e8f0)),
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: DairyMilkLoader(size: 32, message: 'Loading balance...')),
-                  ),
-                );
-              }
-              final summary = _billSummary;
-              final double netDue = summary != null
-                  ? (double.tryParse('${summary['netBalanceDue']}') ?? 0.0)
-                  : (double.tryParse('${customer['netBalanceDue']}') ?? 0.0);
-              final double netAdv = summary != null
-                  ? (double.tryParse('${summary['netAdvance']}') ?? 0.0)
-                  : (double.tryParse('${customer['netAdvance']}') ?? 0.0);
-              final double thisMonthBill = summary != null
-                  ? (double.tryParse('${summary['thisMonthBill']}') ?? 0.0)
-                  : (double.tryParse('${customer['thisMonthBill']}') ?? 0.0);
-              final double thisMonthPaid = summary != null
-                  ? (double.tryParse('${summary['thisMonthPaid']}') ?? 0.0)
-                  : (double.tryParse('${customer['thisMonthPaid']}') ?? 0.0);
-              // Carried in from earlier months, before this month's payment
-              final source = summary ?? customer;
-              final double openingDue = double.tryParse('${source['grossPastDue']}') ?? 0.0;
-              final double openingAdvance = double.tryParse('${source['grossPastAdvance']}') ?? 0.0;
-              const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-              final now = DateTime.now();
-              final prevMonth = monthNames[(now.month + 10) % 12];
-              final nextMonth = monthNames[now.month % 12];
-
-              return Card(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: netDue > 0
-                        ? const Color(0xfffecaca)
-                        : (netAdv > 0 ? const Color(0xffbbf7d0) : const Color(0xffe2e8f0)),
-                    width: 1.2,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: netDue > 0
-                                      ? const Color(0xfffee2e2)
-                                      : (netAdv > 0 ? const Color(0xffdcfce7) : const Color(0xfff1f5f9)),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  LucideIcons.wallet,
-                                  size: 16,
-                                  color: netDue > 0
-                                      ? const Color(0xffdc2626)
-                                      : (netAdv > 0 ? const Color(0xff16a34a) : const Color(0xff475569)),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                T.t('Account Balance Overview'),
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.grey.shade200 : const Color(0xff1e293b),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: netDue > 0
-                                  ? const Color(0xfffee2e2)
-                                  : (netAdv > 0 ? const Color(0xffdcfce7) : const Color(0xfff1f5f9)),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              netDue > 0
-                                  ? T.t('Due')
-                                  : (netAdv > 0 ? T.t('Advance') : T.t('Settled')),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: netDue > 0
-                                    ? const Color(0xffb91c1c)
-                                    : (netAdv > 0 ? const Color(0xff15803d) : const Color(0xff475569)),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: netDue > 0
-                                ? [const Color(0xffef4444), const Color(0xffdc2626)]
-                                : (netAdv > 0
-                                    ? [const Color(0xff10b981), const Color(0xff059669)]
-                                    : [const Color(0xff2d7a55), const Color(0xff1b4d36)]),
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  netDue > 0
-                                      ? T.t('Total Amount Due')
-                                      : (netAdv > 0 ? T.t('Available Advance') : T.t('Account Settled')),
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '₹${(netDue > 0 ? netDue : (netAdv > 0 ? netAdv : 0.0)).toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: const Color(0xff1b4d36),
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              icon: const Icon(LucideIcons.receiptText, size: 14),
-                              label: Text(
-                                T.t('Bill'),
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                              ),
-                              onPressed: () => Get.to(
-                                () => MonthlyEntriesScreen(
-                                  api: widget.api,
-                                  customer: _customer,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.grey.shade900 : const Color(0xfff8fafc),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xffe2e8f0)),
-                        ),
-                        // Plain amounts, no minus signs: what came in from last month,
-                        // this month's bill, what was paid, and where the balance goes.
-                        // The ledger already applies payment to old due first, extra becomes advance.
-                        child: Column(
-                          children: [
-                            if (openingDue > 0) ...[
-                              _buildBalanceRow('${T.t('Previous Due')} ($prevMonth)', '₹${openingDue.toStringAsFixed(2)}', const Color(0xffdc2626)),
-                              const SizedBox(height: 5),
-                            ] else if (openingAdvance > 0) ...[
-                              _buildBalanceRow('${T.t('Advance from')} $prevMonth', '₹${openingAdvance.toStringAsFixed(2)}', const Color(0xff16a34a)),
-                              const SizedBox(height: 5),
-                            ],
-                            _buildBalanceRow(T.t('This Month Bill'), '₹${thisMonthBill.toStringAsFixed(2)}', const Color(0xff1e293b)),
-                            if (thisMonthPaid > 0) ...[
-                              const SizedBox(height: 5),
-                              _buildBalanceRow(T.t('Paid This Month'), '₹${thisMonthPaid.toStringAsFixed(2)}', const Color(0xff2563eb)),
-                            ],
-                            const Divider(height: 14),
-                            Row(
-                              children: [
-                                Icon(
-                                  netDue > 0
-                                      ? Icons.arrow_forward_rounded
-                                      : (netAdv > 0 ? Icons.savings_outlined : Icons.check_circle_rounded),
-                                  size: 16,
-                                  color: netDue > 0
-                                      ? const Color(0xffdc2626)
-                                      : const Color(0xff16a34a),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    netDue > 0
-                                        ? '₹${netDue.toStringAsFixed(2)} ${T.t('due')} • ${T.t('added to')} $nextMonth ${T.t('bill')}'
-                                        : (netAdv > 0
-                                            ? '₹${netAdv.toStringAsFixed(2)} ${T.t('advance')} • ${T.t('used in')} $nextMonth ${T.t('bill')}'
-                                            : T.t('All paid')),
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: netDue > 0
-                                          ? const Color(0xffb91c1c)
-                                          : const Color(0xff15803d),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-            const SizedBox(height: 12),
-
             // SECOND TILE: COMPACT & PROFESSIONAL MILK DEFAULTS
             Card(
               elevation: 0,
@@ -3094,13 +2830,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                     fontSize: 13.5,
                   ),
                 ),
-                subtitle: Text(
-                  T.t('Month-wise milk entries & bill display page'),
-                  style: TextStyle(
-                    color: Colors.grey.shade700,
-                    fontSize: 11.5,
-                  ),
-                ),
                 trailing: const Icon(
                   Icons.arrow_forward_ios,
                   size: 13,
@@ -3150,13 +2879,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                     fontSize: 13.5,
                   ),
                 ),
-                subtitle: Text(
-                  T.t('Send daily milk delivery update or monthly statement'),
-                  style: TextStyle(
-                    color: Colors.grey.shade700,
-                    fontSize: 11.5,
-                  ),
-                ),
                 trailing: const Icon(
                   Icons.arrow_forward_ios,
                   size: 13,
@@ -3181,6 +2903,20 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+
+            // BALANCE OVERVIEW (last): carried in, this month bill, paid, resulting due/advance
+            if (!_summaryLoaded && _billSummary == null)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: DairyMilkLoader(size: 32, message: 'Loading balance...')),
+              )
+            else
+              BalanceOverviewCard.fromSummary(
+                _billSummary ?? customer,
+                year: DateTime.now().year,
+                month: DateTime.now().month,
+              ),
           ],
         ),
       ),
