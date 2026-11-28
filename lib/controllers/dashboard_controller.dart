@@ -67,15 +67,14 @@ class DashboardController extends GetxController {
     return false;
   }
 
+  /// Completes once cached data is on screen, so startup needn't wait on the network.
+  late final Future<void> hydrated;
+
   @override
   void onInit() {
     super.onInit();
-    _initAndLoad();
-  }
-
-  Future<void> _initAndLoad() async {
-    await _prehydrateFromCache();
-    await load();
+    hydrated = _prehydrateFromCache();
+    hydrated.then((_) => load());
   }
 
   Future<void> _prehydrateFromCache() async {
@@ -228,7 +227,6 @@ class DashboardController extends GetxController {
         Map<String, dynamic>.from(data['todaySummary'] as Map),
       );
     }
-    _saveCache();
   }
 
   void setDailyFilter(String filter) {
@@ -362,7 +360,8 @@ class DashboardController extends GetxController {
         price: price,
         mode: mode,
       );
-      await loadTodaySummary();
+      // Confirm the save right away; the list refreshes in the background.
+      unawaited(loadTodaySummary());
       return true;
     } catch (_) {
       return false;

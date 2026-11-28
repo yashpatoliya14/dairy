@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -704,7 +705,7 @@ class ApiService {
     bool includeAuth = true,
     bool showLoader = false,
     String? loaderMessage,
-    Duration timeout = const Duration(seconds: 60),
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     if (includeAuth) {
       if (_token == null || isTokenExpired) {
@@ -723,10 +724,13 @@ class ApiService {
       headers['Authorization'] = 'Bearer $token';
     }
     final uri = Uri.parse('$baseUrl$path');
-    developer.log(
-      '$method $path${body == null ? '' : ' body=${jsonEncode(body)}'}',
-      name: 'ApiService',
-    );
+    // Body logging re-encodes whole payloads (incl. base64 images); debug builds only.
+    if (kDebugMode) {
+      developer.log(
+        '$method $path${body == null ? '' : ' body=${jsonEncode(body)}'}',
+        name: 'ApiService',
+      );
+    }
     if (showLoader) {
       DairyMilkLoadingService.show(message: loaderMessage);
     }
@@ -786,10 +790,12 @@ class ApiService {
         DairyMilkLoadingService.hide();
       }
     }
-    developer.log(
-      '$method $path -> ${response.statusCode} ${response.body}',
-      name: 'ApiService',
-    );
+    if (kDebugMode) {
+      developer.log(
+        '$method $path -> ${response.statusCode} ${response.body}',
+        name: 'ApiService',
+      );
+    }
     if (includeAuth && response.statusCode == 401) {
       developer.log(
         'Received 401 Unauthorized for $method $path. Triggering session expiry.',

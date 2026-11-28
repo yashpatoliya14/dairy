@@ -34,13 +34,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
 
     // Periodically verify session validity when running in production
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      _sessionCheckTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      // Resume, startup and every 401 already catch expiry; this is only a backstop.
+      _sessionCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         checkSessionValidity(remote: true);
       });
 
-      // Periodic background checks for updates (checked every 1 minute for instant OTA)
+      // Startup, resume and each dashboard load also check, so updates still land instantly.
       updateService.startPeriodicBackgroundChecks(
-        interval: const Duration(minutes: 1),
+        interval: const Duration(minutes: 5),
       );
     }
   }
@@ -151,10 +152,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
           final dashCtrl = Get.isRegistered<DashboardController>()
               ? Get.find<DashboardController>()
               : Get.put(DashboardController(api));
-          await dashCtrl.load().timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => null,
-          );
+          await dashCtrl.hydrated;
+          // Cached data shows instantly and refreshes in place; only a first launch waits.
+          if (dashCtrl.customers.isEmpty) {
+            await dashCtrl.load().timeout(
+              const Duration(seconds: 8),
+              onTimeout: () => null,
+            );
+          }
         }
       }
     } catch (_) {
