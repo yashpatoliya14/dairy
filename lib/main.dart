@@ -5375,54 +5375,160 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
     }
   }
 
+  static const _brand = Color(0xff2d7a55);
+  static const _brandDark = Color(0xff1b4d36);
+
+  InputDecoration _field(String label, {IconData? icon, String? suffix}) =>
+      InputDecoration(
+        labelText: label,
+        prefixIcon: icon == null ? null : Icon(icon, size: 20, color: _brand),
+        suffixText: suffix,
+        filled: true,
+        fillColor: const Color(0xfff8fafc),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xffe2e8f0)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xffe2e8f0)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _brand, width: 1.6),
+        ),
+      );
+
+  Widget _section(String title, IconData icon, List<Widget> children) =>
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xffe3ebe6)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18, color: _brand),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1f2937),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            ...children,
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(T.t('Add customer'))),
+    backgroundColor: const Color(0xfff1f5f9),
+    appBar: AppBar(
+      backgroundColor: _brandDark,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      title: Text(
+        T.t('Add customer'),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: SizedBox(
+          height: 52,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _brand,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            onPressed: busy ? null : save,
+            icon: busy
+                ? DairyMilkLoader.mini(color: Colors.white, size: 22)
+                : const Icon(Icons.check_rounded),
+            label: Text(T.t('Save customer')),
+          ),
+        ),
+      ),
+    ),
     body: Form(
       key: formKey,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Text(
-            T.t('Customer details'),
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xffdcefe3),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.person_add_alt_1_rounded, color: _brand),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      T.t('Customer details'),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xff111827),
+                      ),
+                    ),
+                    Text(
+                      T.t('Keep your collection records organized.'),
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(T.t('Keep your collection records organized.')),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          _section(T.t('Contact'), Icons.badge_outlined, [
           TextFormField(
             controller: name,
-            decoration: InputDecoration(labelText: T.t('Full name')),
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            decoration: _field(T.t('Full name'), icon: Icons.person_outline),
             validator: _required,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: liters,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: T.t('Liters')),
-            validator: _number,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: price,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: T.t('Price')),
-            validator: _number,
           ),
           const SizedBox(height: 14),
           TextFormField(
             controller: phone,
             keyboardType: TextInputType.phone,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              if (selectedCountryCode == '+91' || selectedCountryCode.isEmpty)
-                LengthLimitingTextInputFormatter(10)
-              else
-                LengthLimitingTextInputFormatter(15),
+              if (selectedCountryCode == '+91')
+                IndianMobileInputFormatter()
+              else ...[
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(
+                  selectedCountryCode.isEmpty ? 10 : 15,
+                ),
+              ],
             ],
-            decoration: InputDecoration(
-              labelText: T.t('Customer phone number'),
+            decoration: _field(T.t('Customer phone number')).copyWith(
               hintText: selectedCountryCode.isNotEmpty
                   ? (selectedCountryCode == '+91' ? '98765 43210' : 'Phone number')
                   : '+91 98765 43210',
@@ -5505,16 +5611,69 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
               required: true,
             ),
           ),
-          const SizedBox(height: 28),
-          FilledButton(
-            onPressed: busy ? null : save,
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: busy
-                  ? DairyMilkLoader.mini(color: Colors.white, size: 22)
-                  : Text(T.t('Save customer')),
+          ]),
+          const SizedBox(height: 14),
+          _section(T.t('Daily milk'), Icons.water_drop_outlined, [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: liters,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.next,
+                    decoration: _field(T.t('Liters'), suffix: 'L'),
+                    validator: _number,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: _field(T.t('Price per liter'), suffix: '₹/L'),
+                    validator: _number,
+                  ),
+                ),
+              ],
             ),
-          ),
+            const SizedBox(height: 14),
+            // Live preview so the distributor can sanity-check before saving
+            ListenableBuilder(
+              listenable: Listenable.merge([liters, price]),
+              builder: (context, _) {
+                final l = double.tryParse(liters.text.trim()) ?? 0;
+                final p = double.tryParse(price.text.trim()) ?? 0;
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffdcefe3),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        T.t('Daily amount'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: _brandDark,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '₹ ${(l * p).toStringAsFixed(2)}',
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: _brandDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ]),
         ],
       ),
     ),
@@ -5620,11 +5779,14 @@ class _EditCustomerPageState extends State<EditCustomerPage> {
             controller: phone,
             keyboardType: TextInputType.phone,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              if (selectedCountryCode == '+91' || selectedCountryCode.isEmpty)
-                LengthLimitingTextInputFormatter(10)
-              else
-                LengthLimitingTextInputFormatter(15),
+              if (selectedCountryCode == '+91')
+                IndianMobileInputFormatter()
+              else ...[
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(
+                  selectedCountryCode.isEmpty ? 10 : 15,
+                ),
+              ],
             ],
             decoration: InputDecoration(
               labelText: T.t('Customer phone number'),
@@ -5830,6 +5992,35 @@ bool isValidCustomerPhoneNumber(String? value) {
   return !digits.startsWith('0');
 }
 
+/// Reduces any way an Indian mobile is written ("+91 98765 43210", "919876543210",
+/// "098765 43210", "98765-43210") to its 10 national digits.
+/// Only strips once there are more than 10 digits, so typing "+91..." key by key
+/// also ends correct: the 91 drops off as the 11th digit arrives.
+String toIndianMobile(String input) {
+  var digits = input.replaceAll(RegExp(r'\D'), '');
+  if (digits.length > 10 && digits.startsWith('91')) {
+    digits = digits.substring(2);
+  } else if (digits.length > 10 && digits.startsWith('0')) {
+    digits = digits.substring(1);
+  }
+  return digits.length > 10 ? digits.substring(0, 10) : digits;
+}
+
+/// Applies [toIndianMobile] while typing/pasting into a +91 phone field.
+class IndianMobileInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = toIndianMobile(newValue.text);
+    return TextEditingValue(
+      text: digits,
+      selection: TextSelection.collapsed(offset: digits.length),
+    );
+  }
+}
+
 String buildCustomerPhoneNumber(String rawPhone, String countryCode) {
   final clean = rawPhone.trim();
   if (clean.isEmpty) return '';
@@ -5838,6 +6029,8 @@ String buildCustomerPhoneNumber(String rawPhone, String countryCode) {
     final digits = clean.substring(1).replaceAll(RegExp(r'\D'), '');
     return '+$digits';
   }
+
+  if (countryCode == '+91') return '+91${toIndianMobile(clean)}';
 
   final digits = clean.replaceAll(RegExp(r'\D'), '');
   if (countryCode.isNotEmpty) {
@@ -5886,7 +6079,9 @@ String? _validateCustomerPhone(
   }
 
   final clean = value.trim();
-  final digits = clean.replaceAll(RegExp(r'\D'), '');
+  final digits = countryCode == '+91'
+      ? toIndianMobile(clean)
+      : clean.replaceAll(RegExp(r'\D'), '');
 
   // For India (+91 or default 10-digit mobile number)
   if (countryCode == '+91' || countryCode == '91' || (countryCode.isEmpty && !clean.startsWith('+'))) {

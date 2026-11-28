@@ -233,10 +233,17 @@ class DashboardController extends GetxController {
     dailyFilter.value = filter;
   }
 
+  /// True while a different day's figures are loading after a date switch.
+  final dateLoading = false.obs;
+
   Future<void> setSelectedDate(DateTime date) async {
     if (_isUpdatePending) return;
     selectedDate.value = date;
+    dateLoading.value = true;
+    final requested = formattedSelectedDate;
     await loadTodaySummary();
+    // A quicker later tap may already own the loader; only the latest date clears it.
+    if (formattedSelectedDate == requested) dateLoading.value = false;
   }
 
   Future<void> previousDay() async {
@@ -291,7 +298,10 @@ class DashboardController extends GetxController {
   Future<void> loadTodaySummary() async {
     if (_isUpdatePending) return;
     try {
-      final summaryRes = await api.getDailySummary(date: formattedSelectedDate);
+      final requested = formattedSelectedDate;
+      final summaryRes = await api.getDailySummary(date: requested);
+      // Drop a slow response for a day the user already switched away from.
+      if (requested != formattedSelectedDate) return;
       _applySummaryData(summaryRes);
       if (isSelectedDateToday) {
         _saveCache();

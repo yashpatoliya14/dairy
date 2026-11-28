@@ -7,6 +7,7 @@ import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import 'daily_collection_screen.dart';
+import 'dairy_milk_loader.dart';
 import 'support_bottom_sheet.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -35,6 +36,78 @@ class DashboardScreen extends StatelessWidget {
     return '$weekday, ${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  /// Calendar dialog styled in the app's green palette.
+  Future<DateTime?> _pickDate(BuildContext context) {
+    const brand = Color(0xff2d7a55);
+    const brandDark = Color(0xff1b4d36);
+    final base = Theme.of(context);
+    return showDatePicker(
+      context: context,
+      initialDate: controller.selectedDate.value,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 30)),
+      helpText: T.t('Select date'),
+      cancelText: T.t('Cancel'),
+      confirmText: T.t('Select'),
+      builder: (context, child) => Theme(
+        data: base.copyWith(
+          colorScheme: base.colorScheme.copyWith(
+            primary: brand,
+            onPrimary: Colors.white,
+            surface: Colors.white,
+            onSurface: const Color(0xff1f2937),
+          ),
+          datePickerTheme: DatePickerThemeData(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            elevation: 8,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            headerBackgroundColor: brandDark,
+            headerForegroundColor: Colors.white,
+            headerHelpStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .4,
+            ),
+            headerHeadlineStyle: GoogleFonts.spaceGrotesk(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+            ),
+            weekdayStyle: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Colors.grey.shade500,
+            ),
+            dayStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            dayShape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            todayBorder: const BorderSide(color: brand, width: 1.5),
+            todayForegroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected) ? Colors.white : brand,
+            ),
+            yearShape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            dividerColor: const Color(0xffe2e8f0),
+            cancelButtonStyle: TextButton.styleFrom(
+              foregroundColor: Colors.grey.shade700,
+              textStyle: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            confirmButtonStyle: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: brand,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              textStyle: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        child: child!,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -45,10 +118,6 @@ class DashboardScreen extends StatelessWidget {
       final missingCount = controller.todayMissingCount.value;
       final totalLiters = controller.todayLiters.value;
       final totalAmount = controller.todayTotalAmount.value;
-      final avgLiters = completedCount > 0 ? (totalLiters / completedCount).toStringAsFixed(2) : '0.00';
-      final avgPrice = totalLiters > 0
-          ? (totalAmount / totalLiters).toStringAsFixed(2)
-          : controller.defaultPrice.value.toStringAsFixed(2);
       final completionPct = totalCustomers > 0
           ? (completedCount / totalCustomers).clamp(0.0, 1.0)
           : 0.0;
@@ -135,12 +204,7 @@ class DashboardScreen extends StatelessWidget {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(6),
                         onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: controller.selectedDate.value,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime.now().add(const Duration(days: 30)),
-                          );
+                          final picked = await _pickDate(context);
                           if (picked != null) {
                             await controller.setSelectedDate(picked);
                           }
@@ -201,8 +265,31 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              // Thin progress line while another day's figures load
+              SizedBox(
+                height: 3,
+                child: controller.dateLoading.value
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: const LinearProgressIndicator(
+                          minHeight: 3,
+                          backgroundColor: Color(0xffdcefe3),
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xff2d7a55)),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 13),
 
+              // Figures fade and show a spinner so old numbers aren't mistaken for the new day
+              Stack(
+                alignment: Alignment.center,
+                children: [
+              AnimatedOpacity(
+                duration: const Duration(milliseconds: 150),
+                opacity: controller.dateLoading.value ? 0.35 : 1,
+                child: Column(
+                  children: [
               // KPI Cards Grid (2x2)
               Row(
                 children: [
@@ -214,8 +301,6 @@ class DashboardScreen extends StatelessWidget {
                       iconColor: const Color(0xff2d7a55),
                       title: T.t('Total Milk'),
                       value: '${totalLiters.toStringAsFixed(2)} L',
-                      subtitle: '$avgLiters L / ${T.t("Entries")}',
-                      badgeColor: const Color(0xff2d7a55),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -227,8 +312,6 @@ class DashboardScreen extends StatelessWidget {
                       iconColor: const Color(0xffb45309),
                       title: T.t('Total Amount'),
                       value: '₹ ${totalAmount.toStringAsFixed(0)}',
-                      subtitle: 'Avg ₹$avgPrice / L',
-                      badgeColor: const Color(0xffb45309),
                     ),
                   ),
                 ],
@@ -252,8 +335,6 @@ class DashboardScreen extends StatelessWidget {
                         iconColor: const Color(0xff0369a1),
                         title: T.t('Collection Progress'),
                         value: '$completedCount / $totalCustomers',
-                        subtitle: '${(completionPct * 100).toStringAsFixed(0)}% ${T.t("Completed")}',
-                        badgeColor: const Color(0xff0369a1),
                         showTapArrow: true,
                       ),
                     ),
@@ -276,13 +357,6 @@ class DashboardScreen extends StatelessWidget {
                             : const Color(0xff16a34a),
                         title: T.t('Messages'),
                         value: '${controller.todaySentCount.value + controller.todayOpenedCount.value} ${T.t("Notified")}',
-                        subtitle: controller.todayFailedCount.value > 0
-                            ? '${controller.todayFailedCount.value} ${T.t("Failed")} • ${controller.todayNotSentCount.value} ${T.t("Pending")}'
-                            : '${controller.todayNotSentCount.value} ${T.t("Pending")}',
-                        badgeColor: controller.todayFailedCount.value > 0 &&
-                                (controller.todaySentCount.value + controller.todayOpenedCount.value == 0)
-                            ? const Color(0xffdc2626)
-                            : const Color(0xff16a34a),
                         showTapArrow: true,
                       ),
                     ),
@@ -377,6 +451,41 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               ),
+                  ],
+                ),
+              ),
+                  if (controller.dateLoading.value)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 16,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DairyMilkLoader.mini(color: const Color(0xff2d7a55), size: 18),
+                          const SizedBox(width: 10),
+                          Text(
+                            _formatDateTitle(controller.selectedDate.value),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xff1b4d36),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 20),
 
               // Quick Actions Bar (Exactly 4 actions)
@@ -442,8 +551,6 @@ class DashboardScreen extends StatelessWidget {
     required Color iconColor,
     required String title,
     required String value,
-    required String subtitle,
-    required Color badgeColor,
     bool showTapArrow = false,
   }) {
     return Container(
@@ -502,17 +609,6 @@ class DashboardScreen extends StatelessWidget {
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: badgeColor,
             ),
           ),
         ],
