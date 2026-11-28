@@ -2978,7 +2978,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
         '${customer['uniqueNumber'] ?? customer['customerNumber'] ?? '—'}';
     final liters = _asDouble(customer['liters']);
     final price = _asDouble(customer['price']);
-    final dailyTotal = liters * price;
     final phone = '${customer['phoneNumber'] ?? ''}'.trim();
     final hasPhone =
         phone.isNotEmpty && phone != 'null' && phone != 'Not provided';
@@ -3480,46 +3479,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xfff0fdf4),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xffbbf7d0),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  T.t('Daily amount'),
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xff166534),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '₹${dailyTotal.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xff15803d),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ],
@@ -3939,25 +3898,69 @@ class _SettingsPageState extends State<SettingsPage> {
               side: const BorderSide(color: Color(0xffe2e8f0)),
             ),
             color: Colors.white,
-            child: _SettingsListTile(
-              icon: LucideIcons.milk,
-              iconBg: const Color(0xffe8f5e9),
-              iconColor: const Color(0xff2d7a55),
-              title: T.t('Default milk & price'),
-              subtitle:
-                  '${_formatNumber(currentLiters)} L • ₹${_formatNumber(currentPrice)} / L',
-              onTap: () async {
-                await Get.to<bool>(
-                  () => DefaultMilkPricePage(
-                    api: widget.api,
-                    defaultLiters: currentLiters,
-                    defaultPrice: currentPrice,
+            child: Column(
+              children: [
+                _SettingsListTile(
+                  icon: LucideIcons.milk,
+                  iconBg: const Color(0xffe8f5e9),
+                  iconColor: const Color(0xff2d7a55),
+                  title: T.t('Default milk & price'),
+                  subtitle:
+                      '${_formatNumber(currentLiters)} L • ₹${_formatNumber(currentPrice)} / L',
+                  onTap: () async {
+                    await Get.to<bool>(
+                      () => DefaultMilkPricePage(
+                        api: widget.api,
+                        defaultLiters: currentLiters,
+                        defaultPrice: currentPrice,
+                      ),
+                    );
+                    if (dashCtrl != null) {
+                      await dashCtrl.loadSettings();
+                    }
+                  },
+                ),
+                if (dashCtrl != null) ...[
+                  const Divider(height: 1, indent: 14, endIndent: 14),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    secondary: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xfffef3c7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        LucideIcons.shoppingBag,
+                        color: Color(0xffb45309),
+                        size: 18,
+                      ),
+                    ),
+                    title: Text(
+                      T.t('Other items purchase'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: Color(0xff1f2937),
+                      ),
+                    ),
+                    subtitle: Text(
+                      T.t('Add ghee, paneer or other items with milk entry'),
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                    ),
+                    activeThumbColor: const Color(0xff2d7a55),
+                    value: dashCtrl.otherItemsEnabled.value,
+                    onChanged: (enabled) async {
+                      final ok = await dashCtrl.setOtherItemsEnabled(enabled);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(T.t('Could not save setting.'))),
+                        );
+                      }
+                    },
                   ),
-                );
-                if (dashCtrl != null) {
-                  await dashCtrl.loadSettings();
-                }
-              },
+                ],
+              ],
             ),
           );
         }),
@@ -5308,16 +5311,19 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   );
 }
 
+/// Add customer, or edit one when [customer] is given — one shared form.
 class CreateCustomerPage extends StatefulWidget {
   const CreateCustomerPage({
     super.key,
     required this.api,
     required this.defaultLiters,
     required this.defaultPrice,
+    this.customer,
   });
   final ApiService api;
   final double defaultLiters;
   final double defaultPrice;
+  final Map<String, dynamic>? customer;
   @override
   State<CreateCustomerPage> createState() => _CreateCustomerPageState();
 }
@@ -5332,13 +5338,20 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   String channel = 'whatsapp';
   bool busy = false;
 
+  bool get isEdit => widget.customer != null;
+
   @override
   void initState() {
     super.initState();
-    name = TextEditingController();
+    final c = widget.customer;
+    name = TextEditingController(text: c == null ? '' : '${c['name'] ?? ''}');
     liters = TextEditingController(text: _formatNumber(widget.defaultLiters));
     price = TextEditingController(text: _formatNumber(widget.defaultPrice));
-    phone = TextEditingController();
+    final parsed = parseCustomerPhone(c == null ? '' : '${c['phoneNumber'] ?? ''}');
+    selectedCountryCode = parsed.$1;
+    phone = TextEditingController(
+      text: parsed.$1 == '+91' ? toIndianMobile(parsed.$2) : parsed.$2,
+    );
   }
 
   @override
@@ -5354,17 +5367,21 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
     if (!formKey.currentState!.validate()) return;
     setState(() => busy = true);
     try {
-      final fullPhone = buildCustomerPhoneNumber(
-        phone.text.trim(),
-        selectedCountryCode,
-      );
-      await widget.api.createCustomer({
+      final values = <String, dynamic>{
         'name': name.text.trim(),
         'liters': double.parse(liters.text.trim()),
         'price': double.parse(price.text.trim()),
-        'phoneNumber': fullPhone,
         'notificationChannel': channel,
-      });
+      };
+      final phoneValue = phone.text.trim();
+      if (phoneValue.isNotEmpty) {
+        values['phoneNumber'] = buildCustomerPhoneNumber(phoneValue, selectedCountryCode);
+      }
+      if (isEdit) {
+        await widget.api.updateCustomer('${widget.customer!['id']}', values);
+      } else {
+        await widget.api.createCustomer(values);
+      }
       if (mounted) Get.back(result: true);
     } catch (error) {
       if (!mounted) return;
@@ -5439,7 +5456,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
       foregroundColor: Colors.white,
       elevation: 0,
       title: Text(
-        T.t('Add customer'),
+        T.t(isEdit ? 'Edit customer' : 'Add customer'),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
@@ -5463,7 +5480,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
             icon: busy
                 ? DairyMilkLoader.mini(color: Colors.white, size: 22)
                 : const Icon(Icons.check_rounded),
-            label: Text(T.t('Save customer')),
+            label: Text(T.t(isEdit ? 'Save changes' : 'Save customer')),
           ),
         ),
       ),
@@ -5473,39 +5490,6 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xffdcefe3),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.person_add_alt_1_rounded, color: _brand),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      T.t('Customer details'),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xff111827),
-                      ),
-                    ),
-                    Text(
-                      T.t('Keep your collection records organized.'),
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           _section(T.t('Contact'), Icons.badge_outlined, [
           TextFormField(
             controller: name,
@@ -5608,7 +5592,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
             validator: (val) => _validateCustomerPhone(
               val,
               selectedCountryCode,
-              required: true,
+              required: !isEdit,
             ),
           ),
           ]),
@@ -5680,7 +5664,8 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   );
 }
 
-class EditCustomerPage extends StatefulWidget {
+/// Edit uses the same form as Add, prefilled from [customer].
+class EditCustomerPage extends StatelessWidget {
   const EditCustomerPage({
     super.key,
     required this.api,
@@ -5690,198 +5675,11 @@ class EditCustomerPage extends StatefulWidget {
   final Map<String, dynamic> customer;
 
   @override
-  State<EditCustomerPage> createState() => _EditCustomerPageState();
-}
-
-class _EditCustomerPageState extends State<EditCustomerPage> {
-  final formKey = GlobalKey<FormState>();
-  late final TextEditingController name;
-  late final TextEditingController liters;
-  late final TextEditingController price;
-  late final TextEditingController phone;
-  late String selectedCountryCode;
-  late String channel;
-  bool busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    name = TextEditingController(text: '${widget.customer['name'] ?? ''}');
-    liters = TextEditingController(text: '${widget.customer['liters'] ?? 0}');
-    price = TextEditingController(text: '${widget.customer['price'] ?? 0}');
-    final rawPhone = '${widget.customer['phoneNumber'] ?? ''}'.trim();
-    final parsed = parseCustomerPhone(rawPhone);
-    selectedCountryCode = parsed.$1;
-    phone = TextEditingController(text: parsed.$2);
-    channel = 'whatsapp';
-  }
-
-  Future<void> save() async {
-    if (!formKey.currentState!.validate()) return;
-    setState(() => busy = true);
-    try {
-      final changes = <String, dynamic>{
-        'name': name.text.trim(),
-        'liters': double.parse(liters.text.trim()),
-        'price': double.parse(price.text.trim()),
-        'notificationChannel': 'whatsapp',
-      };
-      final phoneValue = phone.text.trim();
-      if (phoneValue.isNotEmpty) {
-        changes['phoneNumber'] = buildCustomerPhoneNumber(
-          phoneValue,
-          selectedCountryCode,
-        );
-      }
-      await widget.api.updateCustomer('${widget.customer['id']}', changes);
-      if (mounted) Get.back(result: true);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(T.t('Edit customer'))),
-    body: Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextFormField(
-            controller: name,
-            decoration: InputDecoration(labelText: T.t('Full name')),
-            validator: _required,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: liters,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: T.t('Default liters')),
-            validator: _number,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: price,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: T.t('Default price per liter'),
-            ),
-            validator: _number,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            inputFormatters: [
-              if (selectedCountryCode == '+91')
-                IndianMobileInputFormatter()
-              else ...[
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(
-                  selectedCountryCode.isEmpty ? 10 : 15,
-                ),
-              ],
-            ],
-            decoration: InputDecoration(
-              labelText: T.t('Customer phone number'),
-              hintText: selectedCountryCode.isNotEmpty
-                  ? (selectedCountryCode == '+91' ? '98765 43210' : 'Phone number')
-                  : '+91 98765 43210',
-              helperText: selectedCountryCode == '+91' || selectedCountryCode.isEmpty
-                  ? T.t('10-digit mobile number')
-                  : T.t(
-                      '10-digit number or country-wise format (e.g. +91 98765 43210)',
-                    ),
-              helperMaxLines: 2,
-              prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 10, right: 4),
-                child: PopupMenuButton<String>(
-                  tooltip: T.t('Select Country'),
-                  initialValue: selectedCountryCode,
-                  onSelected: (code) {
-                    setState(() {
-                      selectedCountryCode = code;
-                    });
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        kPopularCountries
-                            .firstWhere(
-                              (c) => c.code == selectedCountryCode,
-                              orElse: () =>
-                                  const CountryDialCode('', '', '🌐'),
-                            )
-                            .flag,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        selectedCountryCode.isNotEmpty
-                            ? selectedCountryCode
-                            : '🌐',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down, size: 18),
-                      Container(
-                        height: 20,
-                        width: 1,
-                        color: const Color(0xffcbd5e1),
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                    ],
-                  ),
-                  itemBuilder: (context) => kPopularCountries
-                      .map(
-                        (c) => PopupMenuItem<String>(
-                          value: c.code,
-                          child: Row(
-                            children: [
-                              Text(
-                                c.flag,
-                                style: const TextStyle(fontSize: 18),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '${c.name} ${c.code.isNotEmpty ? "(${c.code})" : ""}',
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ),
-            validator: (val) => _validateCustomerPhone(
-              val,
-              selectedCountryCode,
-              required: false,
-            ),
-          ),
-          const SizedBox(height: 28),
-          FilledButton(
-            onPressed: busy ? null : save,
-            child: busy
-                ? DairyMilkLoader.mini(color: Colors.white, size: 22)
-                : Text(T.t('Save changes')),
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => CreateCustomerPage(
+    api: api,
+    customer: customer,
+    defaultLiters: _asDouble(customer['liters']),
+    defaultPrice: _asDouble(customer['price']),
   );
 }
 

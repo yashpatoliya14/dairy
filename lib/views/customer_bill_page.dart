@@ -89,6 +89,13 @@ class _CustomerBillPageState extends State<CustomerBillPage> {
       '• Delivery Days: ${c.activeDeliveryDays} / ${c.daysInMonth.value}',
       '• Total Milk: ${c.totalLiters.value.toStringAsFixed(2)} L',
       '• Rate: ₹${c.effectiveRate.toStringAsFixed(2)}/L',
+      if (c.otherItems.isNotEmpty) ...[
+        '• Milk Bill: ₹${c.milkBillAmount.toStringAsFixed(2)}',
+        '🛍️ *Other Items Purchased*',
+        for (final item in c.otherItems)
+          '   - ${item['name']} (${_shortDate('${item['entryDate']}')}): ₹${(double.tryParse('${item['amount']}') ?? 0).toStringAsFixed(2)}',
+        '• Other Items Total: ₹${c.otherItemsTotal.toStringAsFixed(2)}',
+      ],
       '• Monthly Bill: ₹${totalAmount.toStringAsFixed(2)}',
       if (c.pastMonthsDue.value > 0)
         '• Past Overdue: ₹${c.pastMonthsDue.value.toStringAsFixed(2)}',
@@ -400,7 +407,14 @@ class _CustomerBillPageState extends State<CustomerBillPage> {
                     const SizedBox(height: 6),
                     _detailRow(T.t('Rate per Liter'), '₹${effectiveRate.toStringAsFixed(2)}/L', isBold: true),
                     const Divider(height: 18),
-                    _detailRow(T.t('This Month Bill'), '₹${totalAmount.toStringAsFixed(2)}'),
+                    if (c.otherItems.isNotEmpty) ...[
+                      _detailRow(T.t('Milk Bill'), '₹${c.milkBillAmount.toStringAsFixed(2)}'),
+                      const SizedBox(height: 12),
+                      _buildOtherItemsSection(c),
+                      const Divider(height: 18),
+                    ],
+                    _detailRow(T.t('This Month Bill'), '₹${totalAmount.toStringAsFixed(2)}',
+                        isBold: c.otherItems.isNotEmpty),
                     if (c.pastMonthsDue.value > 0) ...[
                       const SizedBox(height: 6),
                       _detailRow(
@@ -562,6 +576,106 @@ class _CustomerBillPageState extends State<CustomerBillPage> {
       ),
     );
   });
+  }
+
+  /// Other purchases listed by name, kept visibly apart from the milk amount.
+  Widget _buildOtherItemsSection(MonthlyEntriesController c) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xfffffbeb),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xfffde68a)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.shoppingBag, size: 15, color: Color(0xffb45309)),
+              const SizedBox(width: 6),
+              Text(
+                T.t('Other Items Purchased'),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xff92400e),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final item in c.otherItems)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${item['name']}  •  ${_shortDate('${item['entryDate']}')}',
+                    style: const TextStyle(fontSize: 12.5, color: Color(0xff475569)),
+                  ),
+                ),
+                Text(
+                  '₹${(double.tryParse('${item['amount']}') ?? 0).toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff0f172a),
+                  ),
+                ),
+                IconButton(
+                  tooltip: T.t('Delete'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 16, color: Colors.grey.shade500),
+                  onPressed: () => _confirmDeleteItem(c, item),
+                ),
+              ],
+            ),
+          const Divider(height: 10),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: _detailRow(
+              T.t('Other Items Total'),
+              '₹${c.otherItemsTotal.toStringAsFixed(2)}',
+              isBold: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _shortDate(String isoDate) {
+    final parts = isoDate.split('-');
+    return parts.length == 3 ? '${parts[2]}/${parts[1]}' : isoDate;
+  }
+
+  Future<void> _confirmDeleteItem(MonthlyEntriesController c, Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(T.t('Delete item?')),
+        content: Text('${item['name']} • ₹${item['amount']}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(T.t('Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xffdc2626)),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(T.t('Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final ok = await c.deleteOtherItem('${item['id']}');
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(T.t('Could not delete item.'))),
+      );
+    }
   }
 
   Widget _detailRow(String label, String value, {bool isBold = false, Color? color}) {

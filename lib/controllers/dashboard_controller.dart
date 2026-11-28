@@ -13,6 +13,8 @@ class DashboardController extends GetxController {
   final customers = <Map<String, dynamic>>[].obs;
   final defaultLiters = 1.0.obs;
   final defaultPrice = 0.0.obs;
+  /// Distributor setting: show "other item" inputs in the milk entry dialog.
+  final otherItemsEnabled = false.obs;
   final dairyName = ''.obs;
   final ownerName = ''.obs;
   final loading = true.obs;
@@ -45,6 +47,7 @@ class DashboardController extends GetxController {
   static const _cacheDefaultPriceKey = 'dash_cache_default_price';
   static const _cacheCustomersKey = 'dash_cache_customers';
   static const _cacheTodaySummaryKey = 'dash_cache_today_summary';
+  static const _cacheOtherItemsKey = 'dash_cache_other_items_enabled';
 
   bool get isSelectedDateToday {
     final now = DateTime.now();
@@ -91,6 +94,7 @@ class DashboardController extends GetxController {
       if (oName != null && oName.isNotEmpty) ownerName.value = oName;
       if (dLiters != null) defaultLiters.value = dLiters;
       if (dPrice != null) defaultPrice.value = dPrice;
+      otherItemsEnabled.value = prefs.getBool(_cacheOtherItemsKey) ?? false;
 
       if (custRaw != null && custRaw.isNotEmpty) {
         final decoded = jsonDecode(custRaw);
@@ -124,6 +128,7 @@ class DashboardController extends GetxController {
       }
       await prefs.setDouble(_cacheDefaultLitersKey, defaultLiters.value);
       await prefs.setDouble(_cacheDefaultPriceKey, defaultPrice.value);
+      await prefs.setBool(_cacheOtherItemsKey, otherItemsEnabled.value);
       if (customers.isNotEmpty) {
         await prefs.setString(_cacheCustomersKey, jsonEncode(customers));
       }
@@ -142,6 +147,7 @@ class DashboardController extends GetxController {
       await prefs.remove(_cacheDefaultPriceKey);
       await prefs.remove(_cacheCustomersKey);
       await prefs.remove(_cacheTodaySummaryKey);
+      await prefs.remove(_cacheOtherItemsKey);
     } catch (_) {}
   }
 
@@ -205,6 +211,7 @@ class DashboardController extends GetxController {
       final settings = Map<String, dynamic>.from(data['settings'] as Map);
       defaultLiters.value = _asDouble(settings['defaultLiters'], 1.0);
       defaultPrice.value = _asDouble(settings['defaultPrice'], 0.0);
+      otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
     }
     if (data['customers'] is List) {
       final rawList = (data['customers'] as List)
@@ -349,9 +356,39 @@ class DashboardController extends GetxController {
       final settings = await api.getSettings();
       defaultLiters.value = _asDouble(settings['defaultLiters'], 1);
       defaultPrice.value = _asDouble(settings['defaultPrice'], 0);
+      otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
       _saveCache();
     } catch (exception) {
       error.value = exception.toString();
+    }
+  }
+
+  /// Flips the switch instantly; reverts if the server rejects it.
+  Future<bool> setOtherItemsEnabled(bool enabled) async {
+    final previous = otherItemsEnabled.value;
+    otherItemsEnabled.value = enabled;
+    try {
+      await api.setOtherItemsEnabled(enabled);
+      _saveCache();
+      return true;
+    } catch (_) {
+      otherItemsEnabled.value = previous;
+      return false;
+    }
+  }
+
+  /// Saves an other item for [customerId] on the selected date.
+  Future<bool> saveOtherItem(String customerId, String name, double amount) async {
+    try {
+      await api.addOtherItem(
+        customerId,
+        date: selectedDate.value,
+        name: name,
+        amount: amount,
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

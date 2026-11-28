@@ -88,17 +88,30 @@ class MonthlyEntriesController extends GetxController {
         return firstPrice;
       }
     }
-    if (totalLiters.value > 0 && billTotalAmount > 0) {
+    if (totalLiters.value > 0 && milkBillAmount > 0) {
       return double.parse(
-          (billTotalAmount / totalLiters.value).toStringAsFixed(2));
+          (milkBillAmount / totalLiters.value).toStringAsFixed(2));
     }
     return customerDefaultPrice;
   }
 
-  /// Total bill amount.
+  /// Non-milk purchases (ghee, paneer...) for the month, from the bill summary.
+  final otherItems = <Map<String, dynamic>>[].obs;
+
+  double get otherItemsTotal => double.parse(
+        otherItems
+            .fold<double>(0, (sum, i) => sum + _asDouble(i['amount'], 0.0))
+            .toStringAsFixed(2),
+      );
+
+  /// Full bill for the month: milk plus other items. Payments and dues use this.
+  double get billTotalAmount =>
+      double.parse((milkBillAmount + otherItemsTotal).toStringAsFixed(2));
+
+  /// Milk-only amount.
   /// Computed as the exact sum of all entry totals for the billing period.
   /// Never calculated from an average per-liter rate or approximate multiplication.
-  double get billTotalAmount {
+  double get milkBillAmount {
     if (entries.isNotEmpty) {
       double sum = 0.0;
       for (final e in entries) {
@@ -432,6 +445,11 @@ class MonthlyEntriesController extends GetxController {
         pastMonthsBreakdown.assignAll(rawBreakdown.map((e) => '$e').toList());
         netBalanceDue.value = _asDouble(summary['netBalanceDue'], 0.0);
         netAdvance.value = _asDouble(summary['netAdvance'], 0.0);
+        otherItems.assignAll(
+          (summary['otherItems'] as List? ?? [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
 
         if (summary.containsKey('thisMonthPaid')) {
           final paid = _asDouble(summary['thisMonthPaid'], 0.0);
@@ -446,6 +464,8 @@ class MonthlyEntriesController extends GetxController {
         }
       }
     } catch (e) {
+      // Never show another month's items on this month's bill
+      otherItems.clear();
       developer.log('Failed to load bill summary: $e', name: 'MonthlyEntries');
     }
   }
@@ -494,6 +514,18 @@ class MonthlyEntriesController extends GetxController {
     } catch (e) {
       developer.log('Failed to save payment: $e', name: 'MonthlyEntries');
       await loadBillSummary();
+      return false;
+    }
+  }
+
+  Future<bool> deleteOtherItem(String itemId) async {
+    try {
+      await api.deleteOtherItem(customerId, itemId);
+      otherItems.removeWhere((i) => '${i['id']}' == itemId);
+      unawaited(loadBillSummary());
+      return true;
+    } catch (e) {
+      developer.log('Failed to delete other item: $e', name: 'MonthlyEntries');
       return false;
     }
   }

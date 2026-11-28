@@ -317,6 +317,45 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  Future<Map<String, dynamic>> setOtherItemsEnabled(bool enabled) async {
+    final response = await _send(
+      'PATCH',
+      '/settings',
+      body: {'otherItemsEnabled': enabled},
+    );
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// Records a non-milk item (ghee, paneer...) billed with the customer's month.
+  Future<Map<String, dynamic>> addOtherItem(
+    String customerId, {
+    required DateTime date,
+    required String name,
+    required double amount,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/customers/$customerId/other-items',
+      body: {
+        'entryDate': date.toIso8601String().substring(0, 10),
+        'name': name,
+        'amount': amount,
+      },
+    );
+    notifyEntryChanged();
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<void> deleteOtherItem(String customerId, String itemId) async {
+    await _send(
+      'DELETE',
+      '/customers/$customerId/other-items/$itemId',
+      showLoader: true,
+      loaderMessage: 'Deleting item...',
+    );
+    notifyEntryChanged();
+  }
+
   Future<Map<String, dynamic>> createCustomer(
     Map<String, dynamic> customer,
   ) async {
