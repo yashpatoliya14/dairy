@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,6 +8,8 @@ import '../controllers/dashboard_controller.dart';
 import '../controllers/monthly_entries_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/milk_card_pdf.dart';
+import '../services/milk_card_share.dart';
 import 'balance_overview_card.dart';
 import 'dairy_milk_loader.dart';
 import 'milk_entry_dialog.dart';
@@ -50,6 +53,60 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
       tag: 'monthly_$tagId',
     );
     super.dispose();
+  }
+
+  bool _sendingPdf = false;
+
+  Future<void> _sendMonthlyPdf() async {
+    final c = controller;
+    final phone = '${widget.customer['phoneNumber'] ?? ''}'.trim();
+    final month = _monthLabel(c.selectedMonth.value, c.selectedYear.value);
+    final liters = <int, double>{};
+    final amounts = <int, double>{};
+    for (var day = 1; day <= c.daysInMonth.value; day++) {
+      final e = c.entryForDay(day);
+      if (e == null) continue;
+      liters[day] = double.tryParse('${e['liters']}') ?? 0;
+      amounts[day] = double.tryParse('${e['total']}') ??
+          liters[day]! * (double.tryParse('${e['price']}') ?? c.effectiveRate);
+    }
+    setState(() => _sendingPdf = true);
+    try {
+      await sendMilkCardToWhatsApp(
+        MilkCardData(
+          dairyName: c.dairyName.value,
+          dairyPhone: c.distributorPhone.value,
+          customerName: '${widget.customer['name'] ?? ''}',
+          customerNumber: '${widget.customer['uniqueNumber'] ?? ''}',
+          monthLabel: month,
+          daysInMonth: c.daysInMonth.value,
+          litersByDay: liters,
+          amountByDay: amounts,
+          rate: c.effectiveRate,
+          milkAmount: c.milkBillAmount,
+          otherItems: [
+            for (final i in c.otherItems)
+              ('${i['name']}', double.tryParse('${i['amount']}') ?? 0),
+          ],
+          openingDue: c.grossPastDue.value,
+          openingAdvance: c.grossPastAdvance.value,
+          monthBill: c.billTotalAmount,
+          paid: c.paymentReceived.value,
+          netDue: c.netBalanceDue.value,
+          netAdvance: c.netAdvance.value,
+        ),
+        phone: phone,
+        text: '${widget.customer['name'] ?? ''} - $month milk card',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${T.t('Could not create PDF')}: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingPdf = false);
+    }
   }
 
   static const _monthNames = [
@@ -626,6 +683,39 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                           ),
                         ),
                       ),
+                      // Send the month as a milk-card PDF (needs Android's share intent).
+                      if (!kIsWeb) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _sendingPdf ? null : _sendMonthlyPdf,
+                            icon: _sendingPdf
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(LucideIcons.fileText, size: 15),
+                            label: Text(
+                              T.t('Send PDF'),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xff1b4d36),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              minimumSize: const Size.fromHeight(36),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
