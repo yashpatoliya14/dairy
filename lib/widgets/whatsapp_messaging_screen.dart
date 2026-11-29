@@ -14,6 +14,7 @@ import '../services/customer_search.dart';
 import 'customer_message_details_screen.dart';
 import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
+import 'plan_widgets.dart';
 
 class WhatsAppMessagingScreen extends StatefulWidget {
   const WhatsAppMessagingScreen({
@@ -261,6 +262,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   Future<void> _launchDirectWhatsApp(String cleanPhone, String message) async {
+    if (blockIfNoDailyPlan(context)) return;
     final encoded = Uri.encodeComponent(message);
     final nativeUri = Uri.parse('whatsapp://send?phone=$cleanPhone&text=$encoded');
     final webUri = Uri.parse('https://wa.me/$cleanPhone?text=$encoded');
@@ -344,6 +346,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
+    if (blockIfNoDailyPlan(context)) return;
     final customer = item['customer'] as Map? ?? {};
     final cid = '${customer['id']}';
     final name = '${customer['name'] ?? 'Customer'}'.trim();
@@ -417,6 +420,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   Future<void> _sendBulkToSelected(List<Map<String, dynamic>> eligibleList) async {
+    if (blockIfNoDailyPlan(context)) return;
     if (eligibleList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

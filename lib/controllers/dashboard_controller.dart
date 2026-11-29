@@ -15,6 +15,11 @@ class DashboardController extends GetxController {
   final defaultPrice = 0.0.obs;
   /// Distributor setting: show "other item" inputs in the milk entry dialog.
   final otherItemsEnabled = false.obs;
+  /// Subscription plan from GET /settings (status, features, quota, used).
+  final plan = <String, dynamic>{}.obs;
+  /// Unknown plan (not loaded yet) allows; the server enforces it anyway.
+  bool get dailyMessagesAllowed =>
+      (plan['features'] as Map?)?['daily'] != false;
   final dairyName = ''.obs;
   final ownerName = ''.obs;
   final loading = true.obs;
@@ -212,6 +217,9 @@ class DashboardController extends GetxController {
       defaultLiters.value = _asDouble(settings['defaultLiters'], 1.0);
       defaultPrice.value = _asDouble(settings['defaultPrice'], 0.0);
       otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
+      if (settings['plan'] is Map) {
+        plan.assignAll(Map<String, dynamic>.from(settings['plan'] as Map));
+      }
     }
     if (data['customers'] is List) {
       final rawList = (data['customers'] as List)
@@ -357,6 +365,9 @@ class DashboardController extends GetxController {
       defaultLiters.value = _asDouble(settings['defaultLiters'], 1);
       defaultPrice.value = _asDouble(settings['defaultPrice'], 0);
       otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
+      if (settings['plan'] is Map) {
+        plan.assignAll(Map<String, dynamic>.from(settings['plan'] as Map));
+      }
       _saveCache();
     } catch (exception) {
       error.value = exception.toString();

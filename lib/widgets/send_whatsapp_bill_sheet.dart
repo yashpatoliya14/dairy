@@ -9,6 +9,7 @@ import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import 'dairy_milk_loader.dart';
+import 'plan_widgets.dart';
 
 enum BillType { daily, monthly }
 
@@ -470,6 +471,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   }
 
   Future<void> _sendViaBackend() async {
+    if (_billType == BillType.daily && blockIfNoDailyPlan(context)) return;
     final cleanPhone = _phoneController.text.replaceAll(RegExp(r'\D'), '');
     if (cleanPhone.length < 10) {
       setState(() {
@@ -599,6 +601,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   }
 
   Future<void> _openWhatsAppDirect() async {
+    if (_billType == BillType.daily && blockIfNoDailyPlan(context)) return;
     final cleanPhone = _phoneController.text.replaceAll(RegExp(r'\D'), '');
     if (cleanPhone.length < 10) {
       setState(() {

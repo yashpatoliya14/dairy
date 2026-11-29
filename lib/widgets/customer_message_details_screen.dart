@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import 'dairy_milk_loader.dart';
+import 'plan_widgets.dart';
 
 class CustomerMessageDetailsScreen extends StatefulWidget {
   const CustomerMessageDetailsScreen({
@@ -160,6 +161,7 @@ class _CustomerMessageDetailsScreenState
   }
 
   Future<void> _openInWhatsAppDirect() async {
+    if (blockIfNoDailyPlan(context)) return;
     final phone = _phoneController.text.trim();
     final clean = _cleanPhoneNumber(phone);
     if (clean.length < 10) {
@@ -182,6 +184,7 @@ class _CustomerMessageDetailsScreenState
   }
 
   Future<void> _sendWhatsAppMessage() async {
+    if (blockIfNoDailyPlan(context)) return;
     final customer = widget.customerItem['customer'] as Map? ?? {};
     final phone = _phoneController.text.trim();
     final cleanPhone = _cleanPhoneNumber(phone);

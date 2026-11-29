@@ -22,6 +22,7 @@ import 'widgets/dashboard_screen.dart';
 import 'widgets/milk_entry_dialog.dart';
 import 'widgets/monthly_entries_screen.dart';
 import 'widgets/paged_list_view.dart';
+import 'widgets/plan_widgets.dart';
 import 'widgets/send_whatsapp_bill_sheet.dart';
 import 'widgets/reminder_settings_sheet.dart';
 import 'widgets/support_bottom_sheet.dart';
@@ -3228,6 +3229,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           );
         }),
+        const SizedBox(height: 18),
+
+        _SettingsSectionTitle(
+          title: T.t('Plan details'),
+          icon: LucideIcons.creditCard,
+        ),
+        if (Get.isRegistered<DashboardController>())
+          PlanDetailsCard(controller: Get.find<DashboardController>()),
         const SizedBox(height: 18),
 
         // 2. Language & Localization
