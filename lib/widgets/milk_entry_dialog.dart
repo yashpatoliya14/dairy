@@ -98,7 +98,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
   late double _price = widget.existingPrice;
   String _mode = 'add'; // 'add' sums with today's earlier entry, 'replace' overwrites it
   final _items = <_ItemRow>[_ItemRow()];
-  bool _itemsOnly = false; // skips milk validation for "Save Items Only"
+  bool _itemsOnly = false; // skips milk validation for "Save Items"
   String? _itemsError;
   String? _saving; // 'entry' | 'items'
 
@@ -330,7 +330,13 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                             onPressed: _saving != null ? null : () => _save(itemsOnly: true),
                             child: _saving == 'items'
                                 ? DairyMilkLoader.mini(color: const Color(0xffb45309), size: 20)
-                                : Text(T.t('Save Items Only'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                : Text(
+                                    T.t('Save Items'),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
                           ),
                         ),
                         const SizedBox(width: 10),

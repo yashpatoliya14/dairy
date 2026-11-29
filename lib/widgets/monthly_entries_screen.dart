@@ -665,11 +665,15 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                             );
                           },
                           icon: const Icon(LucideIcons.messageCircle, size: 15),
-                          label: Text(
-                            T.t('WhatsApp Message'),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              T.t('WhatsApp'),
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           style: FilledButton.styleFrom(
@@ -697,11 +701,15 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                                         strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(LucideIcons.fileText, size: 15),
-                            label: Text(
-                              T.t('Send PDF'),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                T.t('Send PDF'),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                             style: FilledButton.styleFrom(
