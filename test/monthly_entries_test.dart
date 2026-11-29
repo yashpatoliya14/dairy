@@ -365,7 +365,7 @@ void main() {
       // 1. FIRST: bill card — four boxes + WhatsApp only (no dairy header, copy or payment buttons)
       expect(find.text('Gokul Dairy'), findsNothing);
       expect(find.text('Copy Bill'), findsNothing);
-      expect(find.text('Send WhatsApp Bill'), findsOneWidget);
+      expect(find.text('WhatsApp Message'), findsOneWidget);
       expect(find.text('Total Liters'), findsOneWidget);
       expect(find.text('4.00 L'), findsOneWidget);
       expect(find.text('Rate per Liter'), findsOneWidget);

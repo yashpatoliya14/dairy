@@ -2130,7 +2130,7 @@ class _CustomerTile extends StatelessWidget {
                               size: 18,
                             ),
                             title: Text(
-                              T.t('Send WhatsApp Bill'),
+                              T.t('WhatsApp Message'),
                               style: const TextStyle(fontSize: 13),
                             ),
                           ),
@@ -2783,7 +2783,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                   ),
                 ),
                 title: Text(
-                  T.t('Send WhatsApp Bill'),
+                  T.t('WhatsApp Message'),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Color(0xff166534),

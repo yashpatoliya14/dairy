@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'app_date_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../controllers/dashboard_controller.dart';
@@ -101,7 +100,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   late final TextEditingController _paidAmountController;
   late final TextEditingController _advanceCreditController;
 
-  DateTime _selectedDate = DateTime.now();
+  final DateTime _selectedDate = DateTime.now();
 
   bool _sending = false;
   String? _errorMessage;
@@ -118,8 +117,11 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
     final digits = rawPhone.replaceAll(RegExp(r'\D'), '');
     final cleanPhone = digits.length == 10 ? '91$digits' : digits;
 
-    final defaultLiters = _asDouble(customer['liters'], 1.0);
-    final defaultPrice = _asDouble(customer['price'], 60.0);
+    // Values are display-only now, so prefer today's recorded entry over the customer default.
+    final defaultLiters = _asDouble(
+        customer['todayLiters'] ?? customer['defaultLiters'] ?? customer['liters'], 1.0);
+    final defaultPrice = _asDouble(
+        customer['todayPrice'] ?? customer['defaultPrice'] ?? customer['price'], 60.0);
     final effectiveRate = widget.initialRate ?? defaultPrice;
 
     _phoneController = TextEditingController(text: cleanPhone);
@@ -271,11 +273,15 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       double totalLiters = 0.0;
       double totalAmount = 0.0;
       final activeDaysSet = <String>{};
-      final defaultPrice = _asDouble(widget.customer['price'], 60.0);
+      final defaultPrice = _asDouble(
+          widget.customer['defaultPrice'] ?? widget.customer['price'], 60.0);
+      final today = now.toIso8601String().substring(0, 10);
+      Map? todayEntry;
       for (final e in entriesList) {
         if (e is Map) {
           final l = _asDouble(e['liters'], 0.0);
           totalLiters += l;
+          if ('${e['entryDate']}'.startsWith(today)) todayEntry = e;
           final total = _asDouble(e['total'], -1.0);
           if (total >= 0) {
             totalAmount += total;
@@ -290,6 +296,12 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       }
       if (mounted) {
         setState(() {
+          if (todayEntry != null) {
+            _dailyLitersController.text =
+                _asDouble(todayEntry['liters'], 0.0).toStringAsFixed(2);
+            _rateController.text =
+                _asDouble(todayEntry['price'], defaultPrice).toStringAsFixed(2);
+          }
           _totalDaysController.text = '${activeDaysSet.length}';
           _monthlyLitersController.text = totalLiters.toStringAsFixed(2);
           if (double.tryParse(_monthlyAmountController.text) == 0.0 || _monthlyAmountController.text.isEmpty) {
@@ -324,26 +336,6 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
     return double.tryParse('$value') ?? fallback;
   }
 
-  void _onDaysChanged(String value) {
-    final days = double.tryParse(value) ?? 0;
-    final litersPerDay = double.tryParse(_dailyLitersController.text) ?? 0;
-    final rate = double.tryParse(_rateController.text) ?? 0;
-    setState(() {
-      if (days <= 0) {
-        _monthlyLitersController.text = '0.00';
-        _monthlyAmountController.text = '0.00';
-      } else {
-        final newLiters = days * litersPerDay;
-        _monthlyLitersController.text = newLiters.toStringAsFixed(2);
-        _monthlyAmountController.text = (newLiters * rate).toStringAsFixed(2);
-      }
-    });
-  }
-
-  void _onDailyLitersOrRateChanged() {
-    setState(() {});
-  }
-
   String get _customerName {
     final c = widget.customer;
     return '${c['name'] ?? c['fullName'] ?? 'Customer'}'.trim();
@@ -352,6 +344,14 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   String get _customerUniqueNumber {
     final c = widget.customer;
     return '${c['uniqueNumber'] ?? c['customerNumber'] ?? '—'}';
+  }
+
+  String get _displayPhone {
+    final d = _phoneController.text.replaceAll(RegExp(r'\D'), '');
+    if (d.length == 12 && d.startsWith('91')) {
+      return '+91 ${d.substring(2, 7)} ${d.substring(7)}';
+    }
+    return '+$d';
   }
 
   bool get _hasValidPhone {
@@ -627,42 +627,8 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
     }
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showAppDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-    );
-    if (picked != null) {
-      setState(() => _selectedDate = picked);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final rate = double.tryParse(_rateController.text) ?? 0.0;
-    final pastOverdue = double.tryParse(_pastOverdueController.text) ?? 0.0;
-
-    double calculatedTotal = 0.0;
-    if (_billType == BillType.daily) {
-      final liters = double.tryParse(_dailyLitersController.text) ?? 0.0;
-      final todayAmount = liters * rate;
-      calculatedTotal = todayAmount;
-    } else {
-      final totalLiters = double.tryParse(_monthlyLitersController.text) ?? 0.0;
-      final monthlyAmount = double.tryParse(_monthlyAmountController.text) ??
-          (widget.initialMonthlyAmount ?? (totalLiters * rate));
-      final paidAmount = double.tryParse(_paidAmountController.text) ?? 0.0;
-      final advanceCredit = double.tryParse(_advanceCreditController.text) ?? 0.0;
-      final curDue = monthlyAmount >= paidAmount ? (monthlyAmount - paidAmount) : 0.0;
-      final excess = paidAmount > monthlyAmount ? (paidAmount - monthlyAmount) : 0.0;
-      final credit = advanceCredit + excess;
-      final remPast = pastOverdue > credit ? (pastOverdue - credit) : 0.0;
-      final net = curDue + remPast;
-      calculatedTotal = net > 0 ? net : 0.0;
-    }
-
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.94,
@@ -704,6 +670,16 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(
+                        T.t('WhatsApp Message'),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.8),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
                       Row(
                         children: [
                           Flexible(
@@ -735,31 +711,6 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Icon(
-                            _hasValidPhone ? LucideIcons.checkCheck : LucideIcons.phoneOff,
-                            color: _hasValidPhone
-                                ? const Color(0xff4ade80)
-                                : const Color(0xfffcd34d),
-                            size: 13,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _hasValidPhone
-                                ? '+${_phoneController.text}'
-                                : T.t('No Mobile Number'),
-                            style: TextStyle(
-                              color: _hasValidPhone
-                                  ? Colors.white.withValues(alpha: 0.9)
-                                  : const Color(0xfffcd34d),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -1012,413 +963,70 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                   const SizedBox(height: 12),
                 ],
 
-                // Warning if Customer Has No Valid Mobile Number
-                if (!_hasValidPhone) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfffffbeb),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xfffde68a)),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(LucideIcons.triangleAlert,
-                            color: Colors.amber.shade900, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            T.t('Customer has no valid mobile number. Please enter a 10-digit number below to send message.'),
-                            style: TextStyle(
-                              color: Colors.amber.shade900,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // Recipient WhatsApp Number Field
-                TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(15),
-                  ],
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: T.t('Recipient WhatsApp Number'),
-                    hintText: '919876543210',
-                    prefixIcon: const Icon(LucideIcons.phone, size: 18),
-                    helperText: T.t('Include country code (e.g. 919876543210), digits only.'),
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // MODE SPECIFIC INPUT FIELDS
-                if (_billType == BillType.daily) ...[
-                  // Date Picker (Clean, without Shift selector)
-                  InkWell(
-                    onTap: _pickDate,
-                    borderRadius: BorderRadius.circular(10),
-                    child: InputDecorator(
-                      decoration: InputDecoration(
-                        labelText: T.t('Delivery Date'),
-                        prefixIcon: const Icon(LucideIcons.calendar, size: 18),
-                        suffixIcon: const Icon(LucideIcons.calendarClock, size: 16),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: Text(
-                        _formatDate(_selectedDate),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Liters and Rate
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _dailyLitersController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => _onDailyLitersOrRateChanged(),
-                          decoration: InputDecoration(
-                            labelText: T.t('Today Milk'),
-                            prefixIcon:
-                                const Icon(LucideIcons.droplet, size: 18),
-                            suffixText: 'L',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _rateController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => _onDailyLitersOrRateChanged(),
-                          decoration: InputDecoration(
-                            labelText: T.t('Rate / Liter'),
-                            prefixIcon:
-                                const Icon(LucideIcons.indianRupee, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xfff0fdf4),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xffbbf7d0)),
-                      ),
-                      child: Text(
-                        "${T.t('Today Amount')}: ₹${((double.tryParse(_dailyLitersController.text) ?? 0.0) * (double.tryParse(_rateController.text) ?? 0.0)).toStringAsFixed(2)}",
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff166534),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Current Month (Till Date) & Past Overdue
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _monthToDateBillController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Current Month'),
-                            helperText: T.t('Till Date Bill'),
-                            prefixIcon:
-                                const Icon(LucideIcons.calendarDays, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _pastOverdueController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Past Overdue'),
-                            helperText: T.t('Unpaid Balance'),
-                            prefixIcon:
-                                const Icon(LucideIcons.history, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  // MONTHLY MODE FIELDS
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: _monthNameController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Billing Month'),
-                            prefixIcon:
-                                const Icon(LucideIcons.calendar, size: 18),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: _totalDaysController,
-                          keyboardType: TextInputType.number,
-                          onChanged: _onDaysChanged,
-                          decoration: InputDecoration(
-                            labelText: T.t('Days'),
-                            suffixText: 'days',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _monthlyLitersController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Total Liters'),
-                            prefixIcon:
-                                const Icon(LucideIcons.droplet, size: 18),
-                            suffixText: 'L',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _rateController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Rate / Liter'),
-                            prefixIcon:
-                                const Icon(LucideIcons.indianRupee, size: 18),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _monthlyAmountController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Monthly Milk Bill'),
-                            prefixIcon:
-                                const Icon(LucideIcons.receiptText, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _paidAmountController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Amount Received'),
-                            prefixIcon:
-                                const Icon(LucideIcons.circleCheck, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _pastOverdueController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Past Overdue'),
-                            prefixIcon:
-                                const Icon(LucideIcons.history, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _advanceCreditController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: T.t('Advance Credit'),
-                            prefixIcon: const Icon(LucideIcons.coins, size: 18),
-                            prefixText: '₹',
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 16),
-
-                // NET PAYABLE HIGHLIGHT CARD
+                // Recipient (read-only; numbers are edited from Edit customer)
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xffe7f7ef), Color(0xfff0fdf4)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: _hasValidPhone
+                        ? const Color(0xfff0fdf4)
+                        : const Color(0xfffffbeb),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xff86efac)),
+                    border: Border.all(
+                      color: _hasValidPhone
+                          ? const Color(0xffbbf7d0)
+                          : const Color(0xfffde68a),
+                    ),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _billType == BillType.daily
-                                ? T.t("TODAY'S TOTAL AMOUNT")
-                                : T.t('NET TOTAL PAYABLE'),
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              color: Color(0xff075e54),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _billType == BillType.daily
-                                ? '${T.t("Today's Milk")} (${(double.tryParse(_dailyLitersController.text) ?? 0.0).toStringAsFixed(1)} L @ ₹${rate.toStringAsFixed(2)}/L)'
-                                : '${T.t('Bill')} + ${T.t('Past Overdue')} - ${T.t('Advance')}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ],
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: _hasValidPhone
+                              ? const Color(0xff25D366)
+                              : Colors.amber.shade700,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _hasValidPhone ? LucideIcons.phone : LucideIcons.phoneOff,
+                          size: 16,
+                          color: Colors.white,
+                        ),
                       ),
-                      Text(
-                        '₹${calculatedTotal.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xff075e54),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              T.t('Phone number'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _hasValidPhone
+                                  ? _displayPhone
+                                  : T.t('Add a mobile number from Edit customer to send this message.'),
+                              style: TextStyle(
+                                fontSize: _hasValidPhone ? 16 : 12.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: _hasValidPhone ? 0.3 : 0,
+                                color: _hasValidPhone
+                                    ? const Color(0xff14532d)
+                                    : Colors.amber.shade900,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 // LIVE WHATSAPP CHAT BUBBLE PREVIEW
                 Container(

@@ -609,7 +609,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                           },
                           icon: const Icon(LucideIcons.messageCircle, size: 15),
                           label: Text(
-                            T.t('Send WhatsApp Bill'),
+                            T.t('WhatsApp Message'),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
