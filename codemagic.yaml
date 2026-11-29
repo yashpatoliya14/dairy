@@ -9,15 +9,15 @@ workflows:
       app_store_connect: Codemagic
 
     environment:
+      groups:
+        - appstore_credentials
+      vars:
+        BUNDLE_ID: com.example.dairy
       flutter: stable
       xcode: latest
 
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.example.dairy
-
     scripts:
-      - name: Get Flutter packages
+      - name: Install dependencies
         script: flutter pub get
 
       - name: Initialize keychain
@@ -25,15 +25,21 @@ workflows:
 
       - name: Fetch signing files
         script: |
-          app-store-connect fetch-signing-files \
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --platform IOS \
             --type IOS_APP_STORE \
             --create
+
+      - name: Install certificates
+        script: keychain add-certificates
 
       - name: Apply signing profiles
         script: xcode-project use-profiles
 
-      - name: Build signed IPA
-        script: flutter build ipa --release
+      - name: Build IPA
+        script: |
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:
       - build/ios/ipa/*.ipa
