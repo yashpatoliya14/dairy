@@ -1,20 +1,39 @@
 
 workflows:
   ios-workflow:
-    name: Flutter iOS Build
+    name: Dairy iOS Signed Build
     max_build_duration: 60
     instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: Codemagic
 
     environment:
       flutter: stable
       xcode: latest
 
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.example.dairy
+
     scripts:
       - name: Get Flutter packages
         script: flutter pub get
 
-      - name: Build iOS
-        script: flutter build ios --release --no-codesign
+      - name: Initialize keychain
+        script: keychain initialize
+
+      - name: Fetch signing files
+        script: |
+          app-store-connect fetch-signing-files \
+            --type IOS_APP_STORE \
+            --create
+
+      - name: Apply signing profiles
+        script: xcode-project use-profiles
+
+      - name: Build signed IPA
+        script: flutter build ipa --release
 
     artifacts:
-      - build/ios/iphoneos/*.app
+      - build/ios/ipa/*.ipa
