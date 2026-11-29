@@ -172,10 +172,25 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
     ));
   }
 
+  static const _ink = Color(0xff0f172a);
+  static const _muted = Color(0xff64748b);
+  static const _line = Color(0xffe2e8f0);
+  static const _surface = Color(0xfff8fafc);
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  String get _dateLabel {
+    final d = widget.date ?? DateTime.now();
+    return '${d.day} ${T.t(_months[d.month - 1])} ${d.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasExisting = widget.existingLiters > 0;
     final previewLiters = _mode == 'add' ? widget.existingLiters + _liters : _liters;
+    final hasItemsToSave = _showItems && _filledItems.isNotEmpty;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -193,96 +208,77 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
               Container(
                 width: 40,
                 height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xffcbd5e1),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+                decoration: BoxDecoration(color: const Color(0xffcbd5e1), borderRadius: BorderRadius.circular(2)),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xffdcefe3),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(LucideIcons.milk, size: 18, color: _brand),
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: const Color(0xffdcefe3), borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(LucideIcons.milk, size: 20, color: _brand),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        widget.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              const Icon(LucideIcons.calendar, size: 12, color: _muted),
+                              const SizedBox(width: 4),
+                              Text(_dateLabel, style: const TextStyle(fontSize: 12, color: _muted)),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 20),
+                      icon: const Icon(Icons.close, size: 20, color: _muted),
                       tooltip: T.t('Close'),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
               ),
+              const Divider(height: 1, color: _line),
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Add vs Replace: only meaningful when today already has milk
+                      // Add vs Replace: only meaningful when this day already has milk
                       if (hasExisting) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _modeOption(
-                                selected: _mode == 'add',
-                                icon: Icons.add_circle_outline,
-                                title: T.t('Add Entry'),
-                                detail: '${widget.existingLiters.toStringAsFixed(2)} L + ${T.t('new')}',
-                                color: _brand,
-                                onTap: () {
-                                  _mode = 'add';
-                                  _setLiters(widget.defaultLiters);
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _modeOption(
-                                selected: _mode == 'replace',
-                                icon: Icons.swap_horiz_rounded,
-                                title: T.t('Replace Entry'),
-                                detail: T.t('Set new total'),
-                                color: const Color(0xffc2410c),
-                                onTap: () {
-                                  _mode = 'replace';
-                                  _setLiters(widget.existingLiters);
-                                },
-                              ),
-                            ),
-                          ],
+                        Text(
+                          '${T.t('Already recorded')}: ${widget.existingLiters.toStringAsFixed(2)} L',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 8),
+                        _modeToggle(),
+                        const SizedBox(height: 16),
                       ],
+                      _sectionLabel(_mode == 'add' ? T.t('Liters to add') : T.t('New total liters')),
                       Row(
                         children: [
-                          _stepButton(Icons.remove, Colors.red.shade50, Colors.red.shade400,
-                              _liters > 0 ? () => _setLiters(_liters - 0.25) : null),
-                          const SizedBox(width: 8),
+                          _stepButton(Icons.remove, _liters > 0 ? () => _setLiters(_liters - 0.25) : null),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: TextFormField(
                               controller: _litersCtrl,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _ink),
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: InputDecoration(
-                                labelText: _mode == 'add' ? T.t('Liters to add (+)') : T.t('Total Liters (Replace)'),
-                                suffixText: 'L',
-                              ),
+                              decoration: _boxDecoration().copyWith(suffixText: 'L'),
                               onChanged: (val) {
                                 final parsed = double.tryParse(val.trim());
                                 if (parsed != null && parsed >= 0) setState(() => _liters = parsed);
@@ -290,70 +286,59 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                               validator: (val) => _itemsOnly ? null : _numberError(val),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          _stepButton(Icons.add, const Color(0xffdcefe3), _brand, () => _setLiters(_liters + 0.25)),
+                          const SizedBox(width: 10),
+                          _stepButton(Icons.add, () => _setLiters(_liters + 0.25)),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
+                      _sectionLabel(T.t('Price per liter')),
                       TextFormField(
                         controller: _priceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(labelText: T.t('Price per liter'), prefixText: '₹ '),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _ink),
+                        decoration: _boxDecoration().copyWith(prefixText: '₹ ', suffixText: '/ L'),
                         onChanged: (val) {
                           final parsed = double.tryParse(val.trim());
                           if (parsed != null && parsed >= 0) setState(() => _price = parsed);
                         },
                         validator: (val) => _itemsOnly ? null : _numberError(val),
                       ),
-                      const SizedBox(height: 12),
-                      _previewBanner(previewLiters),
                       if (_showItems) _itemsSection(),
+                      const SizedBox(height: 16),
+                      _summary(previewLiters),
                     ],
                   ),
                 ),
               ),
+              const Divider(height: 1, color: _line),
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Row(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_showItems) ...[
-                        Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xffb45309),
-                              side: const BorderSide(color: Color(0xfffcd34d)),
-                              minimumSize: const Size.fromHeight(46),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: _saving != null ? null : () => _save(itemsOnly: true),
-                            child: _saving == 'items'
-                                ? DairyMilkLoader.mini(color: const Color(0xffb45309), size: 20)
-                                : Text(
-                                    T.t('Save Items'),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
-                                  ),
-                          ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _brand,
+                          minimumSize: const Size.fromHeight(50),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _brand,
-                            minimumSize: const Size.fromHeight(46),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: _saving != null ? null : () => _save(itemsOnly: false),
-                          child: _saving == 'entry'
-                              ? DairyMilkLoader.mini(color: Colors.white, size: 20)
-                              : Text(T.t('Save Entry'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ),
+                        onPressed: _saving != null ? null : () => _save(itemsOnly: false),
+                        child: _saving == 'entry'
+                            ? DairyMilkLoader.mini(color: Colors.white, size: 20)
+                            : Text(T.t('Save'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                       ),
+                      // Items without touching milk: only offered once an item is typed
+                      if (hasItemsToSave)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: _muted),
+                          onPressed: _saving != null ? null : () => _save(itemsOnly: true),
+                          child: _saving == 'items'
+                              ? DairyMilkLoader.mini(color: _muted, size: 18)
+                              : Text(T.t('Save items only (no milk)'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
                     ],
                   ),
                 ),
@@ -371,65 +356,71 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
     return null;
   }
 
-  Widget _previewBanner(double previewLiters) {
-    final color = _mode == 'add' ? const Color(0xff065f46) : Colors.orange.shade900;
+  InputDecoration _boxDecoration({String? hint}) => InputDecoration(
+        hintText: hint,
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        counterText: '',
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _line)),
+        enabledBorder:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _line)),
+        focusedBorder:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _brand, width: 1.6)),
+      );
+
+  Widget _sectionLabel(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _muted)),
+      );
+
+  /// Bill-style breakdown so the user sees exactly what will be saved.
+  Widget _summary(double previewLiters) {
+    final milkAmount = previewLiters * _price;
+    final items = _showItems ? _itemsTotal : 0.0;
+    Widget row(String label, String value, {bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        fontSize: bold ? 14 : 13,
+                        fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+                        color: bold ? _ink : _muted)),
+              ),
+              Text(value,
+                  style: TextStyle(fontSize: bold ? 16 : 13, fontWeight: bold ? FontWeight.w800 : FontWeight.w600, color: _ink)),
+            ],
+          ),
+        );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
-        color: _mode == 'add' ? const Color(0xffecfdf5) : Colors.orange.shade50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _mode == 'add' ? const Color(0xffa7f3d0) : Colors.orange.shade200),
+        color: _surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _line),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         children: [
-          Text(
-            '${T.t("Final Today")}: ${previewLiters.toStringAsFixed(2)} L',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: color),
-          ),
-          Text(
-            '₹${(previewLiters * _price).toStringAsFixed(2)}',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: color),
-          ),
+          row('${T.t('Milk')} · ${previewLiters.toStringAsFixed(2)} L × ₹${_price.toStringAsFixed(2)}',
+              '₹${milkAmount.toStringAsFixed(2)}'),
+          if (items > 0) row(T.t('Other Items Purchased'), '₹${items.toStringAsFixed(2)}'),
+          const Divider(height: 14, color: _line),
+          row(T.t('Day total'), '₹${(milkAmount + items).toStringAsFixed(2)}', bold: true),
         ],
       ),
     );
   }
 
   Widget _itemsSection() {
-    const amber = Color(0xff92400e);
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
-      decoration: BoxDecoration(
-        color: const Color(0xfffffbeb),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xfffde68a)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(LucideIcons.shoppingBag, size: 15, color: Color(0xffb45309)),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  T.t('Other Items Purchased'),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: amber),
-                ),
-              ),
-              if (_itemsTotal > 0)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Text(
-                    '₹${_itemsTotal.toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: amber),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          _sectionLabel('${T.t('Other Items Purchased')} (${T.t('optional')})'),
           for (final item in _items)
             Padding(
               key: ObjectKey(item),
@@ -443,14 +434,8 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                       controller: item.name,
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 120,
-                      decoration: InputDecoration(
-                        labelText: T.t('Item name'),
-                        hintText: T.t('e.g. Ghee'),
-                        counterText: '',
-                        isDense: true,
-                        filled: true,
-                        fillColor: Colors.white,
-                      ),
+                      decoration: _boxDecoration(hint: T.t('e.g. Ghee')),
+                      onChanged: (_) => setState(() {}),
                       validator: (val) =>
                           item.amount.text.trim().isNotEmpty && (val == null || val.trim().isEmpty)
                               ? T.t('Required')
@@ -463,13 +448,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                     child: TextFormField(
                       controller: item.amount,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: T.t('Price'),
-                        prefixText: '₹ ',
-                        isDense: true,
-                        filled: true,
-                        fillColor: Colors.white,
-                      ),
+                      decoration: _boxDecoration(hint: T.t('Price')).copyWith(prefixText: '₹ '),
                       onChanged: (_) => setState(() {}),
                       validator: (val) {
                         final text = val?.trim() ?? '';
@@ -482,7 +461,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                   IconButton(
                     tooltip: T.t('Delete'),
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.close, size: 18, color: Colors.grey.shade500),
+                    icon: const Icon(LucideIcons.trash2, size: 18, color: _muted),
                     onPressed: () => setState(() {
                       _items.remove(item);
                       item.dispose();
@@ -500,7 +479,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: const Color(0xffb45309)),
+              style: TextButton.styleFrom(foregroundColor: _brand, padding: const EdgeInsets.symmetric(horizontal: 4)),
               onPressed: () => setState(() => _items.add(_ItemRow())),
               icon: const Icon(Icons.add, size: 18),
               label: Text(T.t('Add item'), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -511,71 +490,65 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
     );
   }
 
-  Widget _stepButton(IconData icon, Color bg, Color fg, VoidCallback? onTap) => Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
+  Widget _stepButton(IconData icon, VoidCallback? onTap) => Material(
+        color: _surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: _line)),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, color: fg)),
+          child: SizedBox(width: 52, height: 52, child: Icon(icon, color: onTap == null ? _line : _ink)),
         ),
       );
 
-  /// Medium-size Add / Replace option.
-  Widget _modeOption({
-    required bool selected,
-    required IconData icon,
-    required String title,
-    required String detail,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: selected ? color : Colors.white,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(onTap),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? color : const Color(0xffcbd5e1), width: selected ? 1.6 : 1),
-          ),
-          child: Row(
-            children: [
-              Icon(selected ? Icons.check_circle : icon, size: 18, color: selected ? Colors.white : color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? Colors.white : const Color(0xff1f2937),
-                      ),
-                    ),
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: selected ? Colors.white.withValues(alpha: 0.9) : Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
+  /// Segmented "Add more" / "Change total" switch.
+  Widget _modeToggle() {
+    Widget option(String mode, String label, VoidCallback onTap) {
+      final selected = _mode == mode;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              _mode = mode;
+              onTap();
+            }),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: selected
+                    ? const [BoxShadow(color: Color(0x14000000), blurRadius: 4, offset: Offset(0, 1))]
+                    : null,
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? _ink : _muted,
                 ),
               ),
-            ],
+            ),
           ),
         ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: const Color(0xfff1f5f9), borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          option('add', T.t('Add more'), () => _setLiters(widget.defaultLiters)),
+          option('replace', T.t('Change total'), () => _setLiters(widget.existingLiters)),
+        ],
       ),
     );
   }
