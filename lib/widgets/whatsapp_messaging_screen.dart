@@ -11,7 +11,6 @@ import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/customer_search.dart';
-import 'customer_message_details_screen.dart';
 import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
@@ -1193,27 +1192,16 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        if (_selectionMode) {
-                          setState(() {
-                            if (isSelected) {
-                              _selectedCustomerIds.remove(cid);
-                            } else {
-                              _selectedCustomerIds.add(cid);
-                            }
-                          });
-                        } else {
-                          Get.to(
-                            () => CustomerMessageDetailsScreen(
-                              api: widget.api,
-                              customerItem: item,
-                              date: _formattedDate,
-                              dairyName: dairyName,
-                              onStatusUpdated: _loadData,
-                            ),
-                          );
-                        }
-                      },
+                      // Tapping a tile only toggles selection; there is no details page.
+                      onTap: _selectionMode
+                          ? () => setState(() {
+                                if (isSelected) {
+                                  _selectedCustomerIds.remove(cid);
+                                } else {
+                                  _selectedCustomerIds.add(cid);
+                                }
+                              })
+                          : null,
                       child: Padding(
                         padding: const EdgeInsets.all(12),
                         child: Column(

@@ -802,18 +802,12 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => PaymentEntrySheet(
         customerName: controller.customerName,
-        customerNumber: controller.customerNumber,
         month: controller.selectedMonth.value,
         year: controller.selectedYear.value,
         monthName: monthName,
-        totalLiters: controller.totalLiters.value,
-        effectiveRate: controller.effectiveRate,
         totalAmount: controller.billTotalAmount,
         previousDue: controller.grossPastDue.value,
         previousAdvance: controller.grossPastAdvance.value,
-        pastMonthsBreakdown: controller.pastMonthsBreakdown,
-        daysInMonth: controller.daysInMonth.value,
-        activeDeliveryDays: controller.activeDeliveryDays,
         initialReceived: controller.hasPayment.value
             ? controller.paymentReceived.value
             : null,
@@ -852,67 +846,6 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
             );
           }
         },
-        onDelete: controller.hasPayment.value
-            ? () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (dCtx) => AlertDialog(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
-                    title: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            T.t('Delete Payment?'),
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          tooltip: T.t('Close'),
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: () => Navigator.of(dCtx).pop(false),
-                        ),
-                      ],
-                    ),
-                    content: Text(
-                      T.t('This will remove the payment record for this month.'),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(dCtx).pop(false),
-                        child: Text(T.t('Cancel')),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.of(dCtx).pop(true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.red.shade700,
-                        ),
-                        child: Text(T.t('Delete')),
-                      ),
-                    ],
-                  ),
-                );
-                if (confirm == true) {
-                  final success = await controller.deletePayment();
-                  await controller.loadPayment();
-                  await controller.loadMonth();
-                  if (!mounted) return;
-                  if (success) {
-                    messenger.clearSnackBars();
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(T.t('Payment deleted')),
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 3),
-                      ),
-                    );
-                  }
-                }
-              }
-            : null,
       ),
     );
   }

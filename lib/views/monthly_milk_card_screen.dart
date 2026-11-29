@@ -1630,15 +1630,10 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => PaymentEntrySheet(
         customerName: _customerName,
-        customerNumber: _customerNumber,
         month: _selectedMonth,
         year: _selectedYear,
         monthName: '$monthName $_selectedYear',
-        totalLiters: calc.totalLiters,
-        effectiveRate: _defaultPrice,
         totalAmount: calc.totalPay,
-        daysInMonth: _daysInSelectedMonth,
-        activeDeliveryDays: calc.recordedDays,
         initialReceived: _hasPayment ? _paymentReceived : null,
         initialNote: '${_paymentData?['note'] ?? ''}',
         initialDate: _paymentData?['receivedDate'] != null
@@ -1672,28 +1667,6 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
           } catch (e) {
             messenger.showSnackBar(
               SnackBar(content: Text(T.t('Could not save payment'))),
-            );
-          }
-        },
-        onDelete: () async {
-          try {
-            await widget.api.deletePaymentEntry(
-              customerId: _customerId,
-              year: _selectedYear,
-              month: _selectedMonth,
-            );
-            await _loadPayment();
-            messenger.clearSnackBars();
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text(T.t('Payment deleted')),
-                behavior: SnackBarBehavior.floating,
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          } catch (e) {
-            messenger.showSnackBar(
-              SnackBar(content: Text(T.t('Could not delete payment'))),
             );
           }
         },
