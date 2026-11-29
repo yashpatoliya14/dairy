@@ -1399,7 +1399,8 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  int _currentTab = 0;
+  // Page id of the open tab; null opens the first tab of the user's bottom bar order.
+  int? _currentTab;
   late final DashboardController controller;
   final GlobalKey<WhatsAppMessagingScreenState> _messagesKey =
       GlobalKey<WhatsAppMessagingScreenState>();
@@ -1468,9 +1469,10 @@ class _DashboardState extends State<Dashboard> {
       final List<int> order = Get.isRegistered<AppController>()
           ? Get.find<AppController>().navOrder.toList()
           : const [0, 1, 2, 3];
+      final currentTab = _currentTab ?? order.first;
       return Scaffold(
         body: IndexedStack(
-          index: _currentTab,
+          index: currentTab,
           children: [
             DashboardScreen(
               api: widget.api,
@@ -1517,7 +1519,7 @@ class _DashboardState extends State<Dashboard> {
           ),
           child: NavigationBar(
             backgroundColor: const Color(0xff1b4d36),
-            selectedIndex: order.indexOf(_currentTab),
+            selectedIndex: order.indexOf(currentTab),
             onDestinationSelected: (index) {
               final page = order[index];
               if (page == 2) {
