@@ -251,7 +251,11 @@ class MonthlyEntriesController extends GetxController {
   /// Load entries for the selected month.
   Future<void> loadMonth() async {
     if (customerId.isEmpty) return;
-    loading.value = true;
+    final cached = api.cachedMonth(customerId, selectedYear.value, selectedMonth.value);
+    if (cached?['month'] is Map) _applyMonth(Map<String, dynamic>.from(cached!['month'] as Map));
+    if (cached?['summary'] is Map) _applySummary(Map<String, dynamic>.from(cached!['summary'] as Map));
+    // Cached data is already on screen; the fresh fetch below just replaces it quietly.
+    loading.value = cached?['month'] == null || cached?['summary'] == null;
     error.value = '';
     try {
       // Run customer profile refresh in background without stalling month display
@@ -265,24 +269,27 @@ class MonthlyEntriesController extends GetxController {
         loadPayment(),
         loadBillSummary(),
       ]);
-      final data = results[0] as Map<String, dynamic>;
-      daysInMonth.value = data['daysInMonth'] as int? ?? 30;
-      totalLiters.value = _asDouble(data['totalLiters'], 0.0);
-      totalAmount.value = _asDouble(data['totalAmount'], 0.0);
-      entriesCount.value = data['entriesCount'] as int? ?? 0;
-      final entryList = data['entries'] as List? ?? [];
-      entries.assignAll(
-        entryList
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList(),
-      );
+      _applyMonth(results[0] as Map<String, dynamic>);
     } catch (e) {
       error.value = e.toString();
       developer.log('Failed to load month: $e', name: 'MonthlyEntries');
     } finally {
       loading.value = false;
     }
+  }
+
+  void _applyMonth(Map<String, dynamic> data) {
+    daysInMonth.value = data['daysInMonth'] as int? ?? 30;
+    totalLiters.value = _asDouble(data['totalLiters'], 0.0);
+    totalAmount.value = _asDouble(data['totalAmount'], 0.0);
+    entriesCount.value = data['entriesCount'] as int? ?? 0;
+    final entryList = data['entries'] as List? ?? [];
+    entries.assignAll(
+      entryList
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+    );
   }
 
   /// Get the entry for a specific day (1-indexed), or null.
@@ -437,36 +444,38 @@ class MonthlyEntriesController extends GetxController {
         year: selectedYear.value,
         month: selectedMonth.value,
       );
-      if (summary.isNotEmpty) {
-        grossPastDue.value = _asDouble(summary['grossPastDue'], 0.0);
-        grossPastAdvance.value = _asDouble(summary['grossPastAdvance'], 0.0);
-        pastMonthsDue.value = _asDouble(summary['pastMonthsDue'], 0.0);
-        final rawBreakdown = summary['pastMonthsBreakdown'] as List? ?? [];
-        pastMonthsBreakdown.assignAll(rawBreakdown.map((e) => '$e').toList());
-        netBalanceDue.value = _asDouble(summary['netBalanceDue'], 0.0);
-        netAdvance.value = _asDouble(summary['netAdvance'], 0.0);
-        otherItems.assignAll(
-          (summary['otherItems'] as List? ?? [])
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e)),
-        );
-
-        if (summary.containsKey('thisMonthPaid')) {
-          final paid = _asDouble(summary['thisMonthPaid'], 0.0);
-          paymentReceived.value = paid;
-          hasPayment.value = summary['hasPayment'] == true || paid > 0;
-          if (summary['paymentNote'] != null) {
-            paymentNote.value = '${summary['paymentNote']}';
-          }
-          if (summary['paymentDate'] != null) {
-            paymentDate.value = DateTime.tryParse('${summary['paymentDate']}');
-          }
-        }
-      }
+      if (summary.isNotEmpty) _applySummary(summary);
     } catch (e) {
       // Never show another month's items on this month's bill
       otherItems.clear();
       developer.log('Failed to load bill summary: $e', name: 'MonthlyEntries');
+    }
+  }
+
+  void _applySummary(Map<String, dynamic> summary) {
+    grossPastDue.value = _asDouble(summary['grossPastDue'], 0.0);
+    grossPastAdvance.value = _asDouble(summary['grossPastAdvance'], 0.0);
+    pastMonthsDue.value = _asDouble(summary['pastMonthsDue'], 0.0);
+    final rawBreakdown = summary['pastMonthsBreakdown'] as List? ?? [];
+    pastMonthsBreakdown.assignAll(rawBreakdown.map((e) => '$e').toList());
+    netBalanceDue.value = _asDouble(summary['netBalanceDue'], 0.0);
+    netAdvance.value = _asDouble(summary['netAdvance'], 0.0);
+    otherItems.assignAll(
+      (summary['otherItems'] as List? ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e)),
+    );
+
+    if (summary.containsKey('thisMonthPaid')) {
+      final paid = _asDouble(summary['thisMonthPaid'], 0.0);
+      paymentReceived.value = paid;
+      hasPayment.value = summary['hasPayment'] == true || paid > 0;
+      if (summary['paymentNote'] != null) {
+        paymentNote.value = '${summary['paymentNote']}';
+      }
+      if (summary['paymentDate'] != null) {
+        paymentDate.value = DateTime.tryParse('${summary['paymentDate']}');
+      }
     }
   }
 

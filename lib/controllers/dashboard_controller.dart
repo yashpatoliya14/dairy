@@ -187,6 +187,9 @@ class DashboardController extends GetxController {
       return;
     }
 
+    // Background: every customer's bills + entries for this month, so their screens open instantly.
+    unawaited(api.prefetchMonthBundle());
+
     try {
       // 1. Instant single-roundtrip bootstrap (profile, settings, customers, todaySummary)
       final bootstrap = await api.getBootstrapData(date: formattedSelectedDate);

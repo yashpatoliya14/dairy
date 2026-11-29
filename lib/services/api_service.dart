@@ -10,8 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/dairy_milk_loader.dart';
 
 class ApiService {
-  ApiService({String? baseUrl})
-    : baseUrl = _normalizeBaseUrl(
+  ApiService({String? baseUrl, http.Client? client})
+    : _client = client ?? http.Client(),
+      baseUrl = _normalizeBaseUrl(
         baseUrl ??
             const String.fromEnvironment(
               'API_BASE_URL',
@@ -21,7 +22,7 @@ class ApiService {
 
   final String baseUrl;
   String? _token;
-  final http.Client _client = http.Client();
+  final http.Client _client;
 
   static String _normalizeBaseUrl(String value) {
     final normalized = value
@@ -480,7 +481,9 @@ class ApiService {
     );
     final data = jsonDecode(response.body);
     if (data is Map) {
-      return Map<String, dynamic>.from(data);
+      final map = Map<String, dynamic>.from(data);
+      _cacheMonth(customerId, year, month, entries: map);
+      return map;
     }
     if (data is List) {
       final entries = data
@@ -850,7 +853,77 @@ class ApiService {
         _message(response.statusCode, response.body),
       );
     }
+    if (method != 'GET') {
+      final changed = RegExp(r'^/customers/([^/?]+)').firstMatch(path)?.group(1);
+      if (changed != null && changed != 'bulk' && changed != 'scan-cards') {
+        _invalidateCustomerMonths(changed);
+      }
+    }
     return response;
+  }
+
+  // ─── Month cache: every customer's bill + entries, prefetched for instant screens ─────
+
+  /// '$customerId|$year|$month' -> {'month': entries payload, 'summary': bill summary}
+  final Map<String, Map<String, dynamic>> _monthCache = {};
+  final Map<String, Timer> _refetchTimers = {};
+  Future<void>? _prefetching;
+
+  static String _monthKey(String cid, int year, int month) => '$cid|$year|$month';
+
+  /// Cached bill/entries for a customer month, or null if not fetched yet.
+  Map<String, dynamic>? cachedMonth(String customerId, int year, int month) =>
+      _monthCache[_monthKey(customerId, year, month)];
+
+  void _cacheMonth(String cid, int year, int month, {Map<String, dynamic>? entries, Map<String, dynamic>? summary}) {
+    final slot = _monthCache.putIfAbsent(_monthKey(cid, year, month), () => {});
+    if (entries != null) slot['month'] = entries;
+    if (summary != null) slot['summary'] = summary;
+  }
+
+  /// One request fetches every customer's bill and entries for the month (default: current month).
+  Future<void> prefetchMonthBundle({int? year, int? month}) {
+    if (!hasSession) return Future.value();
+    return _prefetching ??= () async {
+      final now = DateTime.now();
+      final y = year ?? now.year, m = month ?? now.month;
+      try {
+        final response = await _send('GET', '/customers/monthly-bills?year=$y&month=$m&entries=1');
+        final data = jsonDecode(response.body);
+        for (final item in (data is List ? data : const []).whereType<Map>()) {
+          final cid = '${item['customerId'] ?? ''}'.trim();
+          final entries = item['monthEntries'];
+          if (cid.isEmpty || entries is! Map) continue;
+          final summary = Map<String, dynamic>.from(item)..remove('monthEntries');
+          _cacheMonth(cid, y, m, entries: Map<String, dynamic>.from(entries), summary: summary);
+        }
+      } catch (e) {
+        developer.log('Month prefetch failed: $e', name: 'ApiService');
+      } finally {
+        _prefetching = null;
+      }
+    }();
+  }
+
+  /// Drops a customer's cached months after a change, then refills them in the background
+  /// unless the open screen already reloaded them.
+  void _invalidateCustomerMonths(String cid) {
+    final months = _monthCache.keys.where((k) => k.startsWith('$cid|')).toList();
+    if (months.isEmpty) return;
+    months.forEach(_monthCache.remove);
+    _refetchTimers[cid]?.cancel();
+    _refetchTimers[cid] = Timer(const Duration(milliseconds: 1500), () {
+      _refetchTimers.remove(cid);
+      for (final key in months) {
+        if (_monthCache[key]?['month'] != null && _monthCache[key]?['summary'] != null) continue;
+        final parts = key.split('|');
+        final y = int.parse(parts[1]), m = int.parse(parts[2]);
+        Future.wait([
+          getMilkEntriesForMonth(cid, year: y, month: m),
+          getCustomerBillSummary(customerId: cid, year: y, month: m),
+        ]).catchError((_) => <Map<String, dynamic>>[]);
+      }
+    });
   }
 
   // ─── Payment Entry Storage (Backend synced with local offline cache) ──────────
@@ -920,7 +993,9 @@ class ApiService {
             response.body.trim().isNotEmpty) {
           final decoded = jsonDecode(response.body);
           if (decoded != null && decoded is Map) {
-            return Map<String, dynamic>.from(decoded);
+            final map = Map<String, dynamic>.from(decoded);
+            _cacheMonth(customerId, year, month, summary: map);
+            return map;
           }
         }
       } catch (_) {}
