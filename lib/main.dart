@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -3112,10 +3113,9 @@ class _SettingsPageState extends State<SettingsPage> {
       duration: const Duration(seconds: 2),
       margin: const EdgeInsets.all(16),
     );
-    final info = await appCtrl.updateService.checkForUpdate(silent: false);
-    if (info != null && info.isUpdateAvailable) {
-      appCtrl.updateService.navigateToUpdateScreen(info);
-    } else if (info != null && !info.isUpdateAvailable) {
+    // Web always loads the newest deployed build, so there is nothing to check.
+    final info = kIsWeb ? null : await appCtrl.updateService.checkForUpdate(silent: false);
+    if (kIsWeb || (info != null && !info.isUpdateAvailable)) {
       Get.snackbar(
         T.t('Up to Date'),
         '${T.t("You are using the latest version")} (v${AppUpdateService.currentVersion})',
@@ -3124,6 +3124,8 @@ class _SettingsPageState extends State<SettingsPage> {
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
       );
+    } else if (info != null) {
+      appCtrl.updateService.navigateToUpdateScreen(info);
     } else {
       Get.snackbar(
         T.t('App Updates'),
