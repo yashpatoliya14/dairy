@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -100,6 +101,7 @@ class AppUpdateService {
   Future<AppVersionInfo?> checkForUpdate({
     bool silent = true,
   }) async {
+    if (kIsWeb) return null;
     if (_inFlightCheck != null) {
       return _inFlightCheck;
     }

@@ -1,11 +1,11 @@
 {
-    "name": "dairy",
-    "short_name": "dairy",
+    "name": "Dairy Desk",
+    "short_name": "Dairy Desk",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1b4d36",
+    "theme_color": "#1b4d36",
+    "description": "Milk entries, bills and WhatsApp messages for your dairy.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

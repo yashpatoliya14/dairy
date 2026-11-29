@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,8 @@ import '../services/app_language.dart';
 import '../services/app_update_service.dart';
 import '../widgets/dairy_milk_loader.dart';
 import 'dashboard_controller.dart';
+
+bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
 class AppController extends GetxController with WidgetsBindingObserver {
   AppController(
@@ -39,7 +42,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
     _loadNavOrder();
 
     // Periodically verify session validity when running in production
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest) {
       // Resume, startup and every 401 already catch expiry; this is only a backstop.
       _sessionCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         checkSessionValidity(remote: true);
@@ -64,7 +67,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       checkSessionValidity(remote: true);
-      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      if (!_isFlutterTest) {
         updateService.checkForUpdate(silent: true);
       }
     }
@@ -96,7 +99,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
       handleSessionExpired(reason: 'Session expired. Please log in again.');
       return;
     }
-    if (remote && !Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (remote && !_isFlutterTest) {
       try {
         await api.getProfile();
       } catch (_) {
@@ -161,7 +164,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
       ready.value = true;
     }
     // No splash: the home/dashboard Obx swaps to AppUpdateScreen as soon as this lands.
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest) {
       unawaited(updateService.checkForUpdate(silent: true));
     }
   }

@@ -217,7 +217,7 @@ class NotificationService {
     if (onNotificationTap != null) {
       _onNotificationTap = onNotificationTap;
     }
-    if (_initialized) return;
+    if (_initialized || kIsWeb) return;
 
     try {
       _ensureTimeZoneConfigured();
@@ -271,6 +271,7 @@ class NotificationService {
   }
 
   Future<bool> requestPermissions() async {
+    if (kIsWeb) return false;
     try {
       final androidImplementation = flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
@@ -326,6 +327,7 @@ class NotificationService {
   }
 
   Future<void> rescheduleAll([List<ReminderSlot>? customSlots]) async {
+    if (kIsWeb) return;
     try {
       _ensureTimeZoneConfigured();
       final slots = (customSlots ?? await getSavedSlots()).take(maxReminderSlots);
@@ -388,6 +390,7 @@ class NotificationService {
   }
 
   Future<void> showTestNotification([String type = 'whatsapp_messages']) async {
+    if (kIsWeb) return;
     try {
       final typeInfo = getReminderTypeInfo(type);
       final androidDetails = AndroidNotificationDetails(

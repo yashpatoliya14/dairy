@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -209,7 +208,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
     try {
       final List<String> base64Images = [];
       for (final file in files) {
-        final bytes = await File(file.path).readAsBytes();
+        final bytes = await file.readAsBytes();
         final base64Str = base64Encode(bytes);
         base64Images.add('data:image/jpeg;base64,$base64Str');
       }
