@@ -1137,7 +1137,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                     const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               Text(
-                '$_customerName (#$_customerNumber)',
+                '$_customerName ($_customerNumber)',
                 style: TextStyle(
                   fontSize: 12,
                   color: Colors.grey.shade700,

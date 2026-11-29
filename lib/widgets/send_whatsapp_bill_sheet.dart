@@ -729,7 +729,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              '#$_customerUniqueNumber',
+                              _customerUniqueNumber,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,

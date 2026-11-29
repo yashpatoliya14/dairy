@@ -21,6 +21,7 @@ import 'widgets/balance_overview_card.dart';
 import 'widgets/dashboard_screen.dart';
 import 'widgets/milk_entry_dialog.dart';
 import 'widgets/monthly_entries_screen.dart';
+import 'widgets/paged_list_view.dart';
 import 'widgets/send_whatsapp_bill_sheet.dart';
 import 'widgets/reminder_settings_sheet.dart';
 import 'widgets/support_bottom_sheet.dart';
@@ -279,13 +280,8 @@ class DairyApp extends StatelessWidget {
           ),
         ],
         home: Obx(() {
-          if (!appController.ready.value) {
-            return DairySplashScreen(
-              statusText: appController.api.hasSession
-                  ? T.t('Loading dashboard...')
-                  : T.t('Starting Dairy Desk...'),
-            );
-          }
+          // Only blank for the instant it takes to read the stored session.
+          if (!appController.ready.value) return const Scaffold();
           final latest = appController.updateService.latestInfo.value;
           if (appController.updateService.hasUpdate.value && latest != null) {
             return AppUpdateScreen(
@@ -299,92 +295,6 @@ class DairyApp extends StatelessWidget {
         }),
       );
     });
-  }
-}
-
-class DairySplashScreen extends StatelessWidget {
-  const DairySplashScreen({super.key, this.statusText});
-
-  final String? statusText;
-
-  @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.sizeOf(context);
-    final shortest = media.shortestSide;
-    // Responsive loader icon size scaling with screen width/height:
-    // Small phones (~320-360px): ~100-108px
-    // Standard phones (~390-430px): ~120-130px
-    // Tablets / Large screens (>600px): ~160-180px
-    final loaderSize = (shortest * 0.30).clamp(100.0, 180.0);
-
-    return Scaffold(
-      backgroundColor: const Color(0xfff7faf8),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xfff8fbf9),
-                  Color(0xffedf5f0),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Spacer(flex: 3),
-                    DairyMilkLoader(
-                      size: loaderSize,
-                      showText: false,
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Dairy Desk',
-                      style: GoogleFonts.spaceGrotesk(
-                        fontSize: (shortest * 0.07).clamp(24.0, 34.0),
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        color: const Color(0xff1b4d36),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      T.t('Pure & Fresh Dairy Management'),
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.dmSans(
-                        fontSize: (shortest * 0.035).clamp(13.0, 16.0),
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xff2d7a55),
-                      ),
-                    ),
-                    const Spacer(flex: 4),
-                    Text(
-                      'Smart & Simple Milk Accounting',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.grey.shade500,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -1471,6 +1381,15 @@ class _CodePage extends StatelessWidget {
 void _showAuthMessage(BuildContext context, Object error) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
 }
+// Bottom bar tabs indexed by page id; AppController.navOrder holds the user's order.
+const _navTabIcons = [
+  LucideIcons.layoutDashboard,
+  LucideIcons.users,
+  LucideIcons.messageCircle,
+  LucideIcons.settings,
+];
+const _navTabLabels = ['Dashboard', 'Customers', 'Messages', 'Settings'];
+
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key, required this.api});
   final ApiService api;
@@ -1546,6 +1465,9 @@ class _DashboardState extends State<Dashboard> {
           );
         }
       }
+      final List<int> order = Get.isRegistered<AppController>()
+          ? Get.find<AppController>().navOrder.toList()
+          : const [0, 1, 2, 3];
       return Scaffold(
         body: IndexedStack(
           index: _currentTab,
@@ -1595,30 +1517,20 @@ class _DashboardState extends State<Dashboard> {
           ),
           child: NavigationBar(
             backgroundColor: const Color(0xff1b4d36),
-            selectedIndex: _currentTab,
+            selectedIndex: order.indexOf(_currentTab),
             onDestinationSelected: (index) {
-              if (index == 2) {
+              final page = order[index];
+              if (page == 2) {
                 _messagesKey.currentState?.reload();
               }
-              setState(() => _currentTab = index);
+              setState(() => _currentTab = page);
             },
             destinations: [
-              NavigationDestination(
-                icon: const Icon(LucideIcons.layoutDashboard),
-                label: T.t('Dashboard'),
-              ),
-              NavigationDestination(
-                icon: const Icon(LucideIcons.users),
-                label: T.t('Customers'),
-              ),
-              NavigationDestination(
-                icon: const Icon(LucideIcons.messageCircle),
-                label: T.t('Messages'),
-              ),
-              NavigationDestination(
-                icon: const Icon(LucideIcons.settings),
-                label: T.t('Settings'),
-              ),
+              for (final page in order)
+                NavigationDestination(
+                  icon: Icon(_navTabIcons[page]),
+                  label: T.t(_navTabLabels[page]),
+                ),
             ],
           ),
         ),
@@ -1671,15 +1583,23 @@ class _DashboardState extends State<Dashboard> {
         ),
         body: RefreshIndicator(
           onRefresh: controller.load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+          child: PagedListView<Map<String, dynamic>>(
+            items: visible,
+            itemBuilder: (context, customer) => _CustomerTile(
+              customer: customer,
+              api: widget.api,
+              onChanged: () async {
+                await controller.loadCustomers();
+                await controller.loadTodaySummary();
+              },
+            ),
             padding: EdgeInsets.fromLTRB(
               _pagePadding(context).horizontal / 2,
               10,
               _pagePadding(context).horizontal / 2,
               100,
             ),
-            children: [
+            header: [
               Container(
                 height: 36,
                 margin: const EdgeInsets.only(bottom: 10),
@@ -1735,17 +1655,6 @@ class _DashboardState extends State<Dashboard> {
                     )
                   else if (visible.isEmpty)
                     _EmptyState(hasSearch: query.isNotEmpty)
-                  else
-                    ...visible.map(
-                      (customer) => _CustomerTile(
-                        customer: customer,
-                        api: widget.api,
-                        onChanged: () async {
-                          await controller.loadCustomers();
-                          await controller.loadTodaySummary();
-                        },
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -1890,7 +1799,7 @@ class _CustomerTile extends StatelessWidget {
           ],
         ),
         content: Text(
-          '${T.t('Are you sure you want to delete customer')} #$number ($name)?\n\n'
+          '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
           '${T.t('All milk entries and payment history for this customer will be removed.')}\n\n'
           '${T.t('Note: Customer numbers for other customers (e.g. 1, 2, 3, 5) will remain unchanged.')}',
           style: const TextStyle(fontSize: 13, height: 1.4),
@@ -1915,7 +1824,7 @@ class _CustomerTile extends StatelessWidget {
         await onChanged();
         Get.snackbar(
           T.t('Customer Deleted'),
-          '$name (#$number) ${T.t('has been removed')}',
+          '$name ($number) ${T.t('has been removed')}',
           backgroundColor: const Color(0xff1e293b),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM,
@@ -2078,7 +1987,7 @@ class _CustomerTile extends StatelessWidget {
                           ),
                           alignment: Alignment.center,
                           child: Text(
-                            number.isNotEmpty ? '#$number' : '#',
+                            number,
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
@@ -2441,7 +2350,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
           ],
         ),
         content: Text(
-          '${T.t('Are you sure you want to delete customer')} #$number ($name)?\n\n'
+          '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
           '${T.t('All milk entries and payment history for this customer will be removed.')}\n\n'
           '${T.t('Note: Customer numbers for other customers (e.g. 1, 2, 3, 5) will remain unchanged.')}',
           style: const TextStyle(fontSize: 13, height: 1.4),
@@ -2466,7 +2375,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
         Get.back(result: true);
         Get.snackbar(
           T.t('Customer Deleted'),
-          '$name (#$number) ${T.t('has been removed')}',
+          '$name ($number) ${T.t('has been removed')}',
           backgroundColor: const Color(0xff1e293b),
           colorText: Colors.white,
           snackPosition: SnackPosition.BOTTOM,
@@ -3142,6 +3051,54 @@ class _SettingsPageState extends State<SettingsPage> {
     Get.offAll(() => AuthPage(api: widget.api));
   }
 
+  void _showNavOrderSheet() {
+    final appCtrl = Get.find<AppController>();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (_) => SafeArea(
+        child: Obx(() {
+          final order = appCtrl.navOrder.toList();
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  T.t('Bottom bar order'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              ReorderableListView(
+                shrinkWrap: true,
+                buildDefaultDragHandles: false,
+                onReorderItem: (from, to) {
+                  order.insert(to, order.removeAt(from));
+                  appCtrl.setNavOrder(order);
+                },
+                children: [
+                  for (var i = 0; i < order.length; i++)
+                    ListTile(
+                      key: ValueKey(order[i]),
+                      leading: Icon(_navTabIcons[order[i]], color: const Color(0xff2d7a55)),
+                      title: Text(T.t(_navTabLabels[order[i]])),
+                      trailing: ReorderableDragStartListener(
+                        index: i,
+                        child: const Icon(Icons.drag_handle),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
   Future<void> _checkForUpdates(BuildContext context) async {
     if (!Get.isRegistered<AppController>()) return;
     final appCtrl = Get.find<AppController>();
@@ -3252,10 +3209,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         fontSize: 14,
                         color: Color(0xff1f2937),
                       ),
-                    ),
-                    subtitle: Text(
-                      T.t('Add ghee, paneer or other items with milk entry'),
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                     ),
                     activeThumbColor: const Color(0xff2d7a55),
                     value: dashCtrl.otherItemsEnabled.value,
@@ -3398,7 +3351,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconBg: const Color(0xffccfbf1),
                 iconColor: const Color(0xff0f766e),
                 title: T.t('Contact support'),
-                subtitle: '+91 91041 52524 (WhatsApp / Call)',
                 onTap: () => SupportHelper.showSupportSheet(context),
               ),
               const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
@@ -3407,7 +3359,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconBg: const Color(0xfff3e8ff),
                 iconColor: const Color(0xff9333ea),
                 title: T.t('Send feedback'),
-                subtitle: T.t('Send feedback via WhatsApp (+91 91041 52524)'),
                 onTap: () => SupportHelper.showFeedbackDialog(context),
               ),
               const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
@@ -3447,6 +3398,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
+              if (Get.isRegistered<AppController>()) ...[
+                const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
+                _SettingsListTile(
+                  icon: LucideIcons.arrowUpDown,
+                  iconBg: const Color(0xffe0e7ff),
+                  iconColor: const Color(0xff4f46e5),
+                  title: T.t('Bottom bar order'),
+                  onTap: _showNavOrderSheet,
+                ),
+              ],
             ],
           ),
         ),

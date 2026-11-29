@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_service.dart';
 import '../services/app_language.dart';
@@ -22,6 +23,10 @@ class AppController extends GetxController with WidgetsBindingObserver {
   final AppUpdateService updateService;
   final ready = false.obs;
 
+  /// Bottom bar tab order as page ids: 0 Dashboard, 1 Customers, 2 Messages, 3 Settings.
+  final navOrder = <int>[0, 1, 2, 3].obs;
+  static const _navOrderKey = 'bottom_nav_order';
+
   Timer? _sessionCheckTimer;
   bool _isRedirecting = false;
 
@@ -31,6 +36,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     api.onSessionExpired = handleSessionExpired;
     _restoreSession();
+    _loadNavOrder();
 
     // Periodically verify session validity when running in production
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -62,6 +68,26 @@ class AppController extends GetxController with WidgetsBindingObserver {
         updateService.checkForUpdate(silent: true);
       }
     }
+  }
+
+  Future<void> _loadNavOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_navOrderKey)?.map(int.tryParse).toList();
+      // Only accept a full permutation of the 4 pages; anything else keeps the default.
+      if (saved != null &&
+          saved.length == 4 &&
+          {0, 1, 2, 3}.containsAll(saved) &&
+          saved.toSet().length == 4) {
+        navOrder.assignAll(saved.cast<int>());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setNavOrder(List<int> order) async {
+    navOrder.assignAll(order);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_navOrderKey, order.map((e) => '$e').toList());
   }
 
   Future<void> checkSessionValidity({bool remote = false}) async {
@@ -127,45 +153,16 @@ class AppController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> _restoreSession() async {
-    final splashWait = Future.delayed(
-      Platform.environment.containsKey('FLUTTER_TEST')
-          ? Duration.zero
-          : const Duration(milliseconds: 350),
-    );
     try {
-      await Future.wait([
-        api.loadSession(),
-        splashWait,
-        if (!Platform.environment.containsKey('FLUTTER_TEST'))
-          updateService.checkForUpdate(silent: true).timeout(
-            const Duration(seconds: 4),
-            onTimeout: () => null,
-          ),
-      ]);
-
-      // If authenticated, keep splash screen active until dashboard details are fetched
-      if (api.hasSession && !Platform.environment.containsKey('FLUTTER_TEST')) {
-        final hasBlockingUpdate = updateService.hasUpdate.value &&
-            (updateService.latestInfo.value?.mustForceUpdate == true ||
-                updateService.latestInfo.value?.forceUpdate == true);
-        if (!hasBlockingUpdate) {
-          final dashCtrl = Get.isRegistered<DashboardController>()
-              ? Get.find<DashboardController>()
-              : Get.put(DashboardController(api));
-          await dashCtrl.hydrated;
-          // Cached data shows instantly and refreshes in place; only a first launch waits.
-          if (dashCtrl.customers.isEmpty) {
-            await dashCtrl.load().timeout(
-              const Duration(seconds: 8),
-              onTimeout: () => null,
-            );
-          }
-        }
-      }
+      await api.loadSession();
     } catch (_) {
-      // Graceful fallback so app always loads even if network drops
+      // Graceful fallback so app always loads even if stored session is unreadable
     } finally {
       ready.value = true;
+    }
+    // No splash: the home/dashboard Obx swaps to AppUpdateScreen as soon as this lands.
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      unawaited(updateService.checkForUpdate(silent: true));
     }
   }
 }

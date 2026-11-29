@@ -12,6 +12,7 @@ import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/customer_search.dart';
 import 'customer_message_details_screen.dart';
+import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
 
 class WhatsAppMessagingScreen extends StatefulWidget {
@@ -737,9 +738,10 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadData,
-        child: ListView(
+        child: PagedListView<Map<String, dynamic>>(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-          children: [
+          items: _loading || _errorMessage != null ? const [] : customers,
+          header: [
             // Date Picker Row (Sleek & Compact)
             Container(
               height: 36,
@@ -1146,10 +1148,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                     ],
                   ),
                 ),
-              )
-            else
-              ...customers.map(
-                (item) {
+              ),
+          ],
+          itemBuilder: (context, item) {
                   final customer = item['customer'] as Map? ?? {};
                   final entry = item['entry'] as Map?;
                   final log = item['messageLog'] as Map? ?? {};
@@ -1274,7 +1275,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                                                   BorderRadius.circular(6),
                                             ),
                                             child: Text(
-                                              '#$uniqueNumber',
+                                              uniqueNumber,
                                               style: const TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,
@@ -1578,27 +1579,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                       ),
                     ),
                   );
-                },
-              ),
-          ],
+          },
         ),
       ),
-      floatingActionButton: _selectionMode && selectedItems.isNotEmpty
-          ? FloatingActionButton.extended(
-              onPressed: _bulkSending ? null : () => _sendBulkToSelected(selectedItems),
-              backgroundColor: const Color(0xff2d7a55),
-              icon: _bulkSending
-                  ? DairyMilkLoader.mini(color: Colors.white, size: 20)
-                  : const Icon(LucideIcons.send, color: Colors.white),
-              label: Text(
-                '${T.t('Send to')} ${selectedItems.length} ${T.t('Customers')}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            )
-          : null,
     );
   }
 }

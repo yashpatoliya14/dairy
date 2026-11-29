@@ -76,22 +76,22 @@ void main() {
       // Add Row 1 -> must get #13 (after existing #12) with 1.5L and ₹50
       await tester.tap(find.text('Add Row'));
       await tester.pumpAndSettle();
-      expect(find.text('#13'), findsOneWidget);
+      expect(find.text('13'), findsOneWidget);
       expect(find.text('1.5'), findsOneWidget);
       expect(find.text('50'), findsOneWidget);
 
       // Add Row 2 -> must get #14
       await tester.tap(find.text('Add Row'));
       await tester.pumpAndSettle();
-      expect(find.text('#14'), findsOneWidget);
+      expect(find.text('14'), findsOneWidget);
 
       // Delete first draft -> remaining draft re-sequences cleanly to #13
       final trashIcons = find.byTooltip('Delete Row');
       expect(trashIcons, findsNWidgets(2));
       await tester.tap(trashIcons.first);
       await tester.pumpAndSettle();
-      expect(find.text('#13'), findsOneWidget);
-      expect(find.text('#14'), findsNothing);
+      expect(find.text('13'), findsOneWidget);
+      expect(find.text('14'), findsNothing);
     });
   });
 

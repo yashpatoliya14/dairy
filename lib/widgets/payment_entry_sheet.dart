@@ -343,7 +343,7 @@ class _PaymentEntrySheetState extends State<PaymentEntrySheet> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${widget.customerName} (#${widget.customerNumber})  •  ${widget.monthName}',
+                              '${widget.customerName} (${widget.customerNumber})  •  ${widget.monthName}',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: cs.onSurfaceVariant,

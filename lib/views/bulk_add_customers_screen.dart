@@ -386,7 +386,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       if (!isValidBulkCustomerName(name)) {
         Get.snackbar(
           T.t('Validation Error'),
-          '${T.t("Customer")} #${draft.uniqueNumber} ${T.t("must have a name")}.',
+          '${T.t("Customer")} ${draft.uniqueNumber} ${T.t("must have a name")}.',
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
           colorText: const Color(0xff991b1b),
@@ -397,7 +397,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       if (phone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
         Get.snackbar(
           T.t('Validation Error'),
-          '${T.t("Customer")} #${draft.uniqueNumber}: ${T.t("Enter a valid 10-digit mobile number")}',
+          '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid 10-digit mobile number")}',
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
           colorText: const Color(0xff991b1b),
@@ -408,7 +408,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       if (liters == null || liters <= 0 || liters > 100) {
         Get.snackbar(
           T.t('Validation Error'),
-          '${T.t("Customer")} #${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
+          '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
           colorText: const Color(0xff991b1b),
@@ -419,7 +419,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       if (price == null || price < 0 || price > 500) {
         Get.snackbar(
           T.t('Validation Error'),
-          '${T.t("Customer")} #${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
+          '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
           colorText: const Color(0xff991b1b),
@@ -616,7 +616,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '${T.t("Extracted Customers")}: ${_drafts.length} (${T.t("Next")} #$_baseNextNumber)',
+                    '${T.t("Extracted Customers")}: ${_drafts.length} (${T.t("Next")} $_baseNextNumber)',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
@@ -717,7 +717,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      '#${draft.uniqueNumber}',
+                                      draft.uniqueNumber,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w800,
                                         fontSize: 12,
@@ -728,7 +728,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      '${T.t("Customer")} #${draft.uniqueNumber}',
+                                      '${T.t("Customer")} ${draft.uniqueNumber}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Colors.grey.shade600,
