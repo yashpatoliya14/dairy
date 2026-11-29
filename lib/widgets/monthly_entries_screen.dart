@@ -202,9 +202,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
             color: Colors.white,
           ),
           label: Text(
-            controller.hasPayment.value
-                ? '${T.t('Payment Entry')} (₹${controller.paymentReceived.value.toStringAsFixed(2)})'
-                : T.t('Payment Entry'),
+            T.t('Payment'),
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.white,

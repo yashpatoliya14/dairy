@@ -1327,9 +1327,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
             color: Colors.white,
           ),
           label: Text(
-            _hasPayment
-                ? '${T.t('Payment Entry')} (₹${_paymentReceived.toStringAsFixed(0)})'
-                : T.t('Payment Entry'),
+            T.t('Payment'),
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.white,
@@ -1597,9 +1595,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
               size: 16,
             ),
             label: Text(
-              _hasPayment
-                  ? '${T.t('Payment Entry')} (₹${_paymentReceived.toStringAsFixed(0)} ${T.t('Received')})'
-                  : T.t('Payment Entry'),
+              T.t('Payment'),
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(
