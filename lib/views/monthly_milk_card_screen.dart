@@ -903,8 +903,8 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                     });
 
                                     try {
-                                      final result =
-                                          await widget.api.addMilkEntry(
+                                      // Stored on the phone and sent in the background, so the card updates now.
+                                      await widget.api.queueMilkEntry(
                                         _customerId,
                                         date: dateObj,
                                         liters: l,
@@ -914,17 +914,13 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
 
                                       // Update local cache
                                       _entriesByDate[dateKey] = {
-                                        'id': result['id'] ??
-                                            entry?['id'] ??
-                                            '',
+                                        'id': entry?['id'] ?? '',
                                         'entryDate': dateKey,
-                                        'liters': result['liters'] != null
-                                            ? _asDouble(result['liters'], l)
-                                            : l,
+                                        'liters': l,
                                         'price': p,
-                                        'total': result['total'] != null
-                                            ? _asDouble(result['total'], l * p)
-                                            : double.parse((l * p).toStringAsFixed(2)),
+                                        'total': l > 0 && p > 0
+                                            ? double.parse((l * p).toStringAsFixed(2))
+                                            : 0.0,
                                       };
                                       _hasMutatedData = true;
 
@@ -1046,16 +1042,18 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
     if (confirmed != true) return;
 
     try {
-      if (entryId.isNotEmpty) {
-        await widget.api.deleteMilkEntry(_customerId, entryId);
-      } else {
-        await widget.api.addMilkEntry(
-          _customerId,
-          date: DateTime(_selectedYear, _selectedMonth, day),
-          liters: 0.0,
-          price: 0.0,
-        );
+      // Unsent saves go first, so one can't bring the milk back after the delete.
+      await widget.api.flushOutbox();
+      if (widget.api.pendingEntries.value > 0) {
+        throw ApiException(0, T.t('Entries are still syncing. Check the internet and try again.'));
       }
+      var id = entryId;
+      if (id.isEmpty) {
+        // Saved from this phone, so the card has no server ID yet: look it up.
+        final list = await widget.api.getMilkEntries(_customerId, month: _monthKey);
+        id = '${list.firstWhere((e) => '${e['entryDate']}'.startsWith(dateKey), orElse: () => {})['id'] ?? ''}';
+      }
+      if (id.isNotEmpty) await widget.api.deleteMilkEntry(_customerId, id);
 
       _entriesByDate.remove(dateKey);
       _hasMutatedData = true;

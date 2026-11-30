@@ -38,6 +38,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
     api.onSessionExpired = handleSessionExpired;
+    api.rejectedEntry.addListener(_showRejectedEntry);
     _restoreSession();
     _loadNavOrder();
 
@@ -69,6 +70,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
       checkSessionValidity(remote: true);
       // Pick up changes made elsewhere (other phone, web app) while we were in the background.
       unawaited(api.prefetchMonthBundle());
+      unawaited(api.flushOutbox());
       if (api.hasSession && Get.isRegistered<DashboardController>()) {
         unawaited(Get.find<DashboardController>().load());
       }
@@ -160,9 +162,23 @@ class AppController extends GetxController with WidgetsBindingObserver {
     }
   }
 
+  void _showRejectedEntry() {
+    final message = api.rejectedEntry.value;
+    if (message == null) return;
+    api.rejectedEntry.value = null;
+    Get.snackbar(
+      T.t('Milk entry not saved'),
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+      duration: const Duration(seconds: 8),
+    );
+  }
+
   Future<void> _restoreSession() async {
     try {
       await api.loadSession();
+      unawaited(api.flushOutbox()); // entries saved while offline last time
     } catch (_) {
       // Graceful fallback so app always loads even if stored session is unreadable
     } finally {

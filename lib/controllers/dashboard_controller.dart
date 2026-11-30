@@ -419,15 +419,15 @@ class DashboardController extends GetxController {
     String? mode,
   }) async {
     try {
-      await api.addMilkEntry(
+      await api.queueMilkEntry(
         customerId,
         date: date ?? selectedDate.value,
         liters: liters,
         price: price,
         mode: mode,
       );
-      // Confirm the save right away; the list refreshes in the background.
-      unawaited(loadTodaySummary());
+      // Stored on the phone, so confirm now; the list refreshes once the server has it.
+      unawaited(api.flushOutbox().then((_) => loadTodaySummary()));
       return true;
     } catch (_) {
       return false;

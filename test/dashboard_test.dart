@@ -86,7 +86,7 @@ class _FakeApiService extends ApiService {
   }
 
   @override
-  Future<Map<String, dynamic>> addMilkEntry(
+  Future<void> queueMilkEntry(
     String customerId, {
     required DateTime date,
     required double liters,
@@ -94,7 +94,6 @@ class _FakeApiService extends ApiService {
     String? mode,
   }) async {
     modes.add(mode);
-    return {'success': true};
   }
 }
 

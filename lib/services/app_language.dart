@@ -25,6 +25,9 @@ class AppLanguageController extends GetxController {
 class T {
   static const _translations = <String, Map<String, String>>{
     'hi': {
+      'Milk entry not saved': 'दूध एंट्री सेव नहीं हुई',
+      'Entries waiting to sync': 'सिंक होने वाली एंट्री',
+      'Entries are still syncing. Check the internet and try again.': 'एंट्री अभी सिंक हो रही हैं। इंटरनेट जांचें और फिर कोशिश करें।',
       'Loading dashboard...': 'डैशबोर्ड लोड हो रहा है...',
       'Pouring fresh milk...': 'ताज़ा दूध भरा जा रहा है...',
       'Starting Dairy Desk...': 'डेयरी डेस्क शुरू हो रहा है...',
@@ -577,6 +580,9 @@ class T {
       'Save items only (no milk)': 'केवल वस्तुएं सहेजें (दूध नहीं)',
     },
     'gu': {
+      'Milk entry not saved': 'દૂધની એન્ટ્રી સેવ થઈ નથી',
+      'Entries waiting to sync': 'સિંક થવાની બાકી એન્ટ્રી',
+      'Entries are still syncing. Check the internet and try again.': 'એન્ટ્રી હજુ સિંક થઈ રહી છે. ઇન્ટરનેટ તપાસો અને ફરી પ્રયાસ કરો.',
       'Loading dashboard...': 'ડેશબોર્ડ લોડ થઈ રહ્યું છે...',
       'Pouring fresh milk...': 'તાજું દૂધ ભરાઈ રહ્યું છે...',
       'Starting Dairy Desk...': 'ડેરી ડેસ્ક શરૂ થઈ રહ્યું છે...',

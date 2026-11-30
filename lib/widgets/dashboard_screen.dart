@@ -99,6 +99,22 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              // Entries saved on this phone that have not reached the server yet.
+              ValueListenableBuilder<int>(
+                valueListenable: api.pendingEntries,
+                builder: (_, pending, _) => pending == 0
+                    ? const SizedBox.shrink()
+                    : Tooltip(
+                        message: T.t('Entries waiting to sync'),
+                        child: Chip(
+                          avatar: const Icon(Icons.cloud_upload_outlined, size: 16, color: Color(0xff92400e)),
+                          label: Text('$pending', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          backgroundColor: const Color(0xfffef3c7),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+              ),
             ],
           ),
         ),

@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:developer' as developer;
+import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -726,6 +727,7 @@ class ApiService {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(_tokenKey, token);
       await preferences.setInt(_expiryKey, expiryDate.millisecondsSinceEpoch);
+      unawaited(flushOutbox()); // entries saved before a logout or expiry
       if (body['email'] is String) {
         await preferences.setString(_lastEmailKey, (body['email'] as String).trim());
       }
@@ -854,6 +856,110 @@ class ApiService {
     }
     return response;
   }
+
+  // ─── Milk entry outbox: kept on the phone first, then sent in order until the server accepts ───
+
+  static const _outboxKey = 'dairy_entry_outbox';
+  List<Map<String, dynamic>>? _outbox;
+  Future<void>? _flushing;
+  Timer? _outboxRetry;
+
+  /// Entries saved on this phone that the server has not accepted yet.
+  final ValueNotifier<int> pendingEntries = ValueNotifier(0);
+
+  /// Set when the server refuses a queued entry for good, so the UI can tell the user.
+  final ValueNotifier<String?> rejectedEntry = ValueNotifier(null);
+
+  Future<List<Map<String, dynamic>>> _loadOutbox() async {
+    if (_outbox == null) {
+      final raw = (await SharedPreferences.getInstance()).getString(_outboxKey);
+      _outbox ??= raw == null
+          ? []
+          : (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      pendingEntries.value = _outbox!.length;
+    }
+    return _outbox!;
+  }
+
+  Future<void> _saveOutbox() async {
+    pendingEntries.value = _outbox!.length;
+    final ok = await (await SharedPreferences.getInstance()).setString(_outboxKey, jsonEncode(_outbox));
+    if (!ok) throw const ApiException(0, 'Could not save the entry on this phone.');
+  }
+
+  /// Random v4 UUID; the server applies each request ID once, so retries never double milk.
+  static String _newRequestId() {
+    final random = Random.secure();
+    final b = List<int>.generate(16, (_) => random.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+
+  /// Saves a milk entry on the phone and returns at once; [flushOutbox] delivers it.
+  /// Throws only if the phone itself could not store it.
+  Future<void> queueMilkEntry(
+    String customerId, {
+    required DateTime date,
+    required double liters,
+    required double price,
+    String? mode,
+  }) async {
+    if (customerId.trim().isEmpty) {
+      throw const ApiException(0, 'Cannot save entry: customer ID is missing.');
+    }
+    final outbox = await _loadOutbox();
+    outbox.add({
+      'customerId': customerId,
+      'requestId': _newRequestId(),
+      'entryDate': date.toIso8601String().substring(0, 10),
+      'liters': liters,
+      'price': price,
+      if (mode != null && mode.isNotEmpty) 'mode': mode,
+    });
+    try {
+      await _saveOutbox();
+    } catch (_) {
+      outbox.removeLast();
+      pendingEntries.value = outbox.length;
+      rethrow;
+    }
+    unawaited(flushOutbox());
+  }
+
+  /// Sends queued entries oldest first. Network, auth and server errors keep the entry
+  /// and retry later; an entry leaves the queue only once the server has answered it.
+  Future<void> flushOutbox() => _flushing ??= () async {
+    _outboxRetry?.cancel();
+    try {
+      final outbox = await _loadOutbox();
+      while (outbox.isNotEmpty && hasSession) {
+        final item = outbox.first;
+        try {
+          await _send(
+            'POST',
+            '/customers/${item['customerId']}/entries',
+            body: Map<String, dynamic>.from(item)..remove('customerId'),
+          );
+        } on ApiException catch (e) {
+          final s = e.statusCode;
+          if (s == 0 || s == 401 || s == 408 || s == 429 || s >= 500) rethrow;
+          // shortcut: a 4xx (customer deleted, bad data) can never succeed, so it is dropped
+          // and shown once; upgrade to a review list if users hit this.
+          rejectedEntry.value = '${item['entryDate']}: ${e.message}';
+        }
+        outbox.removeAt(0);
+        await _saveOutbox();
+        notifyEntryChanged();
+      }
+    } catch (e) {
+      developer.log('Entry outbox will retry: $e', name: 'ApiService');
+      _outboxRetry = Timer(const Duration(seconds: 15), flushOutbox);
+    } finally {
+      _flushing = null;
+    }
+  }();
 
   // ─── Month cache: every customer's bill + entries, prefetched for instant screens ─────
 
