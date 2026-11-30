@@ -1,8 +1,17 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Dev builds pass --dart-define=API_BASE_URL=<dev server>; prod builds use the default URL.
+// Dev gets its own package id and name so both apps can be installed side by side.
+val isDevBuild = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",").filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)) }
+    .any { it.startsWith("API_BASE_URL=") }
 
 android {
     namespace = "com.example.dairy"
@@ -27,7 +36,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.dairydesk.management"
+        applicationId = if (isDevBuild) "com.dairydesk.management.dev" else "com.dairydesk.management"
+        manifestPlaceholders["appLabel"] = if (isDevBuild) "Dairy Desk Dev" else "Dairy Desk"
         minSdk = flutter.minSdkVersion
         targetSdk = 35
         versionCode = flutter.versionCode
