@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -31,6 +32,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
   static const _navOrderKey = 'bottom_nav_order';
 
   Timer? _sessionCheckTimer;
+  StreamSubscription<List<ConnectivityResult>>? _networkSub;
   bool _isRedirecting = false;
 
   @override
@@ -44,6 +46,10 @@ class AppController extends GetxController with WidgetsBindingObserver {
 
     // Periodically verify session validity when running in production
     if (!_isFlutterTest) {
+      // Send entries saved offline as soon as the network is back; the 15 s retry stays as a fallback.
+      _networkSub = Connectivity().onConnectivityChanged.listen((result) {
+        if (!result.contains(ConnectivityResult.none)) unawaited(api.flushOutbox());
+      });
       // Resume, startup and every 401 already catch expiry; this is only a backstop.
       _sessionCheckTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         checkSessionValidity(remote: true);
@@ -60,6 +66,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
   void onClose() {
     WidgetsBinding.instance.removeObserver(this);
     _sessionCheckTimer?.cancel();
+    _networkSub?.cancel();
     updateService.stopPeriodicChecks();
     super.onClose();
   }
