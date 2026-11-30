@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
+import '../views/plans_screen.dart';
 import 'support_bottom_sheet.dart';
 
 void _contactToUpgrade(BuildContext context) => SupportHelper.openWhatsApp(
@@ -54,8 +55,9 @@ class PlanDetailsCard extends StatelessWidget {
         final quota = (plan['quota'] as num?)?.toInt() ?? 0;
         final used = (plan['used'] as num?)?.toInt() ?? 0;
         final trialEnds = DateTime.tryParse('${plan['trialEndsAt']}')?.toLocal();
+        final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ?? 'Custom';
         final title = status == 'active'
-            ? '${T.t('Plan')}: ${plan['customers']} ${T.t('customers')}'
+            ? '${T.t(tier)} ${T.t('Plan')}: ${plan['customers']} ${T.t('customers')}'
             : status == 'trial'
                 ? T.t('Free trial (all features)')
                 : T.t('Free trial ended');
@@ -144,9 +146,10 @@ class PlanDetailsCard extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: () => _contactToUpgrade(context),
-                    icon: const Icon(LucideIcons.messageCircle, size: 18),
-                    label: Text(T.t('Contact to upgrade')),
+                    onPressed: () =>
+                        Get.to(() => PlansScreen(controller: controller)),
+                    icon: const Icon(LucideIcons.creditCard, size: 18),
+                    label: Text(T.t(status == 'active' ? 'Change plan' : 'Choose a plan')),
                     style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xff2d7a55)),
                   ),

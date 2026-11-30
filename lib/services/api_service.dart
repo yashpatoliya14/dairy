@@ -274,6 +274,40 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  /// Server price for a plan selection (tier, periodMonths, weekly, customers...).
+  Future<Map<String, dynamic>> planQuote(Map<String, dynamic> selection) async {
+    final response = await _send('POST', '/api/plan-quote', body: selection);
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// Razorpay order for the selection: order_id, amount (paise), currency, key_id.
+  Future<Map<String, dynamic>> createPlanOrder(
+      Map<String, dynamic> selection) async {
+    final response = await _send('POST', '/api/create-order',
+        body: selection, showLoader: true, loaderMessage: 'Starting payment...');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// Checks the Razorpay signature on the server and turns the plan on.
+  Future<Map<String, dynamic>> verifyPlanPayment({
+    required String paymentId,
+    required String orderId,
+    required String signature,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/api/verify-payment',
+      body: {
+        'razorpay_payment_id': paymentId,
+        'razorpay_order_id': orderId,
+        'razorpay_signature': signature,
+      },
+      showLoader: true,
+      loaderMessage: 'Confirming payment...',
+    );
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
   Future<Map<String, dynamic>> getProfile() async {
     final response = await _send('GET', '/auth/profile');
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
