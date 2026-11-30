@@ -1,0 +1,174 @@
+import 'package:dairy/controllers/dashboard_controller.dart';
+import 'package:dairy/main.dart';
+import 'package:dairy/services/api_service.dart';
+import 'package:dairy/services/app_language.dart';
+import 'package:dairy/widgets/monthly_entries_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Renders the main screens on a small phone with large system text and fails on any overflow.
+class _FakeApi extends ApiService {
+  _FakeApi() : super(baseUrl: 'http://localhost:3000');
+
+  static const longName = 'Rameshbhai Jayantilal Patoliya Sambad Gokuldham';
+
+  static final _customers = [
+    for (var i = 1; i <= 6; i++)
+      {
+        'id': 'c$i',
+        'name': i.isEven ? longName : 'Customer $i',
+        'uniqueNumber': '${i * 111}',
+        'defaultLiters': 12.5,
+        'defaultPrice': 72.0,
+        'liters': 12.5,
+        'price': 72.0,
+        'phoneNumber': '+919876543210',
+        'hasTodayEntry': i.isOdd,
+        'todayLiters': i.isOdd ? 12.5 : null,
+        'netBalanceDue': 123456.75,
+        'netAdvance': 0,
+        'balanceStatus': 'due',
+        'thisMonthBill': 27000.0,
+      },
+  ];
+
+  @override
+  bool get hasSession => true;
+
+  @override
+  Future<Map<String, dynamic>> getBootstrapData({String? date}) async => {
+        'profile': {'dairyName': 'Shree Gokuldham Milk Dairy Farm', 'name': _FakeApi.longName},
+        'settings': {'defaultLiters': 12.5, 'defaultPrice': 72.0},
+        'customers': _customers,
+        'todaySummary': await getDailySummary(date: date),
+      };
+
+  @override
+  Future<Map<String, dynamic>> getDailySummary({String? date, bool showLoader = false}) async => {
+        'date': date ?? '2026-11-30',
+        'summary': {
+          'totalLiters': 12345.5,
+          'totalAmount': 888888.88,
+          'totalCustomers': 6,
+          'completedEntriesCount': 3,
+          'missingEntriesCount': 3,
+          'sentCount': 3,
+          'notSentCount': 3,
+        },
+        'customers': [
+          for (final c in _customers)
+            {
+              'customer': c,
+              'entry': c['hasTodayEntry'] == true
+                  ? {'id': 'e${c['id']}', 'liters': 12.5, 'price': 72.0, 'total': 900.0}
+                  : null,
+              'hasEntry': c['hasTodayEntry'],
+              'messageLog': {'status': 'not_sent'},
+            },
+        ],
+      };
+
+  @override
+  Future<List<Map<String, dynamic>>> getCustomers() async => _customers;
+
+  @override
+  Future<Map<String, dynamic>> getSettings() async => {'defaultLiters': 12.5, 'defaultPrice': 72.0};
+
+  @override
+  Future<Map<String, dynamic>> getProfile() async => {'dairyName': 'Shree Gokuldham Milk Dairy Farm', 'name': longName};
+
+  @override
+  Future<void> prefetchMonthBundle({int? year, int? month}) async {}
+
+  @override
+  Future<Map<String, dynamic>> getMilkEntriesForMonth(String customerId, {required int year, required int month}) async => {
+        'year': year,
+        'month': month,
+        'daysInMonth': DateTime(year, month + 1, 0).day,
+        'entriesCount': 2,
+        'totalLiters': 25.0,
+        'totalAmount': 1800.0,
+        'entries': [
+          {'id': 'e1', 'entryDate': '$year-${'$month'.padLeft(2, '0')}-01', 'liters': 12.5, 'price': 72.0, 'total': 900.0},
+          {'id': 'e2', 'entryDate': '$year-${'$month'.padLeft(2, '0')}-02', 'liters': 12.5, 'price': 72.0, 'total': 900.0},
+        ],
+      };
+
+  @override
+  Future<Map<String, dynamic>> getCustomerBillSummary({required String customerId, required int year, required int month}) async => {
+        'netBalanceDue': 123456.75,
+        'pastMonthsDue': 99999.0,
+        'thisMonthBill': 1800.0,
+      };
+
+  @override
+  Future<Map<String, dynamic>?> getPaymentEntry({required String customerId, required int year, required int month}) async => null;
+
+  @override
+  Future<List<Map<String, dynamic>>> getMonthlyBillsSummary({int? year, int? month}) async => [];
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  // Smallest common Android width, with the largest text scale the app allows.
+  void smallPhone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+    tester.view.devicePixelRatio = 3;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
+
+  // Real glyph widths: the default test font draws every character as a full square.
+  // Noto Sans is a little wider than Android's Roboto, so passing here is conservative.
+  setUpAll(() async {
+    final loader = FontLoader('Roboto')
+      ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
+    await loader.load();
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    Get.reset();
+    Get.put(AppLanguageController());
+  });
+
+  testWidgets('dashboard tabs fit a 320dp phone at 1.3x text', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    Get.put(DashboardController(api));
+    await tester.pumpWidget(GetMaterialApp(home: Dashboard(api: api)));
+    await _settle(tester);
+
+    for (final tab in ['Customers', 'Messages', 'Settings', 'Dashboard']) {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+      await _settle(tester);
+    }
+  });
+
+  testWidgets('monthly bill screen fits a 320dp phone at 1.3x text', (tester) async {
+    smallPhone(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: MonthlyEntriesScreen(
+        api: _FakeApi(),
+        customer: {
+          'id': 'c1',
+          'customerNumber': '101',
+          'name': _FakeApi.longName,
+          'defaultLiters': 12.5,
+          'defaultPrice': 72.0,
+        },
+      ),
+    ));
+    await _settle(tester);
+  });
+}

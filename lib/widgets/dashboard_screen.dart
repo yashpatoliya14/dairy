@@ -307,13 +307,16 @@ class DashboardScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          T.t('Collection Progress'),
+                        Flexible(
+                          child: Text(
+                            T.t('Collection Progress'),
+                            overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                             color: Color(0xff1f2937),
                           ),
+                        ),
                         ),
                         Text(
                           '${(completionPct * 100).toStringAsFixed(0)}%',
@@ -338,18 +341,26 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        _buildStatusBadge(
-                          label: '$completedCount ${T.t("Recorded")}',
-                          color: const Color(0xff15803d),
-                          bg: const Color(0xffdcfce7),
+                        // Badges drop to a second line on narrow phones / large text instead of overflowing.
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              _buildStatusBadge(
+                                label: '$completedCount ${T.t("Recorded")}',
+                                color: const Color(0xff15803d),
+                                bg: const Color(0xffdcfce7),
+                              ),
+                              _buildStatusBadge(
+                                label: '$missingCount ${T.t("Missing")}',
+                                color: const Color(0xffb45309),
+                                bg: const Color(0xfffef3c7),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(width: 8),
-                        _buildStatusBadge(
-                          label: '$missingCount ${T.t("Missing")}',
-                          color: const Color(0xffb45309),
-                          bg: const Color(0xfffef3c7),
-                        ),
-                        const Spacer(),
                         Text(
                           '$totalCustomers ${T.t("Customers")}',
                           style: TextStyle(

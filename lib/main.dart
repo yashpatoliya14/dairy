@@ -268,8 +268,10 @@ class DairyApp extends StatelessWidget {
           useMaterial3: true,
         ),
         defaultTransition: Transition.cupertino,
-        builder: (context, child) => DairyMilkOverlay(
-          child: child ?? const SizedBox.shrink(),
+        // Text scale capped at 1.3x, the size test/responsive_test.dart verifies on a 320dp phone.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: DairyMilkOverlay(child: child ?? const SizedBox.shrink()),
         ),
         getPages: [
           GetPage(
@@ -3808,13 +3810,16 @@ class _SettingsSectionTitle extends StatelessWidget {
           Icon(icon, size: 14, color: const Color(0xff1b4d36)),
           const SizedBox(width: 6),
         ],
-        Text(
-          title.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-            color: Color(0xff475569),
+        Flexible(
+          child: Text(
+            title.toUpperCase(),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: Color(0xff475569),
+            ),
           ),
         ),
       ],

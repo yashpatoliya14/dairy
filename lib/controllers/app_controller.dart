@@ -69,6 +69,9 @@ class AppController extends GetxController with WidgetsBindingObserver {
       checkSessionValidity(remote: true);
       // Pick up changes made elsewhere (other phone, web app) while we were in the background.
       unawaited(api.prefetchMonthBundle());
+      if (api.hasSession && Get.isRegistered<DashboardController>()) {
+        unawaited(Get.find<DashboardController>().load());
+      }
       if (!_isFlutterTest) {
         updateService.checkForUpdate(silent: true);
       }

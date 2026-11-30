@@ -1,13 +1,18 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dairy/controllers/dashboard_controller.dart';
 import 'package:dairy/services/api_service.dart';
+import 'package:dairy/services/app_language.dart';
+import 'package:dairy/widgets/milk_entry_dialog.dart';
 
 class _FakeApiService extends ApiService {
   _FakeApiService() : super(baseUrl: 'http://localhost:3000');
 
   String? lastDateRequested;
+  final modes = <String?>[];
   Map<String, dynamic> fakeSummary = {
     'date': '2026-10-26',
     'dairyName': 'Test Dairy',
@@ -88,6 +93,7 @@ class _FakeApiService extends ApiService {
     required double price,
     String? mode,
   }) async {
+    modes.add(mode);
     return {'success': true};
   }
 }
@@ -158,5 +164,35 @@ void main() {
       final saved = await controller.saveCustomerMilkEntry('c2', 2.0, 60.0);
       expect(saved, isTrue);
     });
+  });
+  testWidgets('first entry of the day saves as replace, so a retry or a 2nd phone cannot double it', (tester) async {
+    Get.put(AppLanguageController());
+    addTearDown(Get.reset);
+    final fakeApi = _FakeApiService();
+    final controller = DashboardController(fakeApi);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showMilkEntryDialog(
+              context,
+              controller: controller,
+              customerId: 'c2',
+              name: 'Customer Two',
+              number: '2',
+              defaultLiters: 1.5,
+              defaultPrice: 60,
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(fakeApi.modes, ['replace']);
   });
 }

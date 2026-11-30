@@ -776,12 +776,16 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                             color: Color(0xff2d7a55),
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            _formattedDateDisplay,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: Color(0xff1b4d36),
+                          Flexible(
+                            child: Text(
+                              _formattedDateDisplay,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: Color(0xff1b4d36),
+                              ),
                             ),
                           ),
                         ],

@@ -90,8 +90,8 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.4';
-  static const int currentBuildNumber = 66;
+  static const String currentVersion = '1.1.5';
+  static const int currentBuildNumber = 67;
 
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;
@@ -129,6 +129,9 @@ class AppUpdateService {
               default:
                 developer.log('OTA failed: ${event.status} ${event.value}', name: 'AppUpdateService');
                 downloadStatus.value = 'error';
+                // The plugin may keep the stream open after an error; free it so Retry can restart.
+                _otaSub?.cancel();
+                _otaSub = null;
             }
           },
           onError: (Object e) {

@@ -386,6 +386,7 @@ class MonthlyEntriesController extends GetxController {
           date: DateTime.utc(year, month, day),
           liters: snapshot.previousLiters!,
           price: snapshot.previousPrice!,
+          mode: 'replace',
         );
       }
 

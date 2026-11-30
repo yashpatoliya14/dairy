@@ -139,7 +139,10 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
     // Milk and every item save in parallel: one wait instead of one per row
     final results = await Future.wait([
       if (!itemsOnly)
-        c.saveCustomerMilkEntry(widget.customerId, _liters, _price, mode: _mode, date: widget.date),
+        c.saveCustomerMilkEntry(widget.customerId, _liters, _price,
+            // No entry seen here: replace, so a retry or another phone's same-day entry can't double the liters.
+            mode: widget.existingLiters > 0 ? _mode : 'replace',
+            date: widget.date),
       for (final i in items)
         c.saveOtherItem(widget.customerId, i.name.text.trim(), i.value, date: widget.date),
     ]);

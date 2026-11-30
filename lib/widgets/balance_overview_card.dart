@@ -69,12 +69,15 @@ class BalanceOverviewCard extends StatelessWidget {
             children: [
               const Icon(LucideIcons.wallet, size: 16, color: Color(0xff2d7a55)),
               const SizedBox(width: 8),
-              Text(
-                T.t('Balance Overview'),
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xff1e293b),
+              Flexible(
+                child: Text(
+                  T.t('Balance Overview'),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xff1e293b),
+                  ),
                 ),
               ),
             ],

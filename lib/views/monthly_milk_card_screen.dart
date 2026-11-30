@@ -909,7 +909,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                         date: dateObj,
                                         liters: l,
                                         price: p,
-                                        mode: entry != null ? 'set' : 'add',
+                                        mode: 'replace', // the sheet edits the day's total
                                       );
 
                                       // Update local cache

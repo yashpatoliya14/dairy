@@ -196,19 +196,6 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> getRegisteredEmail([String? query]) async {
-    final path = query != null && query.trim().isNotEmpty
-        ? '/auth/registered-email?query=${Uri.encodeComponent(query.trim())}'
-        : '/auth/registered-email';
-    final response = await _send(
-      'GET',
-      path,
-      includeAuth: false,
-      showLoader: false,
-    );
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-  }
-
   Future<Map<String, dynamic>> _postAuth(
     String path,
     Map<String, dynamic> body, {
@@ -695,6 +682,12 @@ class ApiService {
   Future<void> logout() async {
     _token = null;
     _expiry = null;
+    // Pending refetches would fire without a token and raise a false "session expired".
+    for (final t in _refetchTimers.values) {
+      t.cancel();
+    }
+    _refetchTimers.clear();
+    _monthCache.clear();
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_tokenKey);
     await preferences.remove(_expiryKey);
