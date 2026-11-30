@@ -246,30 +246,84 @@ class AppUpdateScreen extends StatelessWidget {
 
                   const Spacer(flex: 1),
 
-                  // Update Now Button (Primary)
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () => updateService.launchDownloadUrl(info.downloadUrl),
-                      icon: const Icon(LucideIcons.downloadCloud, size: 20),
-                      label: Text(
-                        T.t('Update Now 🚀'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                  // Primary action: auto-download progress, then Install / Retry
+                  Obx(() {
+                    final status = updateService.downloadStatus.value;
+                    if (status == 'downloading') {
+                      final pct = updateService.downloadProgress.value;
+                      return Semantics(
+                        label: '${T.t('Downloading update')} $pct%',
+                        child: Column(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                value: pct / 100,
+                                minHeight: 10,
+                                backgroundColor: Colors.white.withValues(alpha: 0.15),
+                                color: const Color(0xff4ade80),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              '${T.t('Downloading update')}… $pct%',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xff22c55e),
-                        foregroundColor: const Color(0xff052e16),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                      );
+                    }
+                    final failed = status == 'error';
+                    final inApp = status.isNotEmpty; // '' = not Android, use browser
+                    return Column(
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: inApp
+                                ? () => updateService.startAutoUpdate(info, force: true)
+                                : () => updateService.launchDownloadUrl(info.downloadUrl),
+                            icon: Icon(
+                              failed ? LucideIcons.refreshCw : LucideIcons.downloadCloud,
+                              size: 20,
+                            ),
+                            label: Text(
+                              failed
+                                  ? T.t('Retry download')
+                                  : inApp
+                                  ? T.t('Install update')
+                                  : T.t('Update Now 🚀'),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xff22c55e),
+                              foregroundColor: const Color(0xff052e16),
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              elevation: 4,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
+                        if (failed)
+                          TextButton(
+                            onPressed: () => updateService.launchDownloadUrl(info.downloadUrl),
+                            child: Text(
+                              T.t('Download in browser instead'),
+                              style: const TextStyle(color: Color(0xff86efac)),
+                            ),
+                          ),
+                      ],
+                    );
+                  }),
 
                   const SizedBox(height: 12),
 

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:ota_update/ota_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api_service.dart';
@@ -88,14 +90,55 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.3';
-  static const int currentBuildNumber = 65;
+  static const String currentVersion = '1.1.4';
+  static const int currentBuildNumber = 66;
 
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;
 
   final Rxn<AppVersionInfo> latestInfo = Rxn<AppVersionInfo>();
   final RxBool hasUpdate = false.obs;
+
+  /// '' (not started), 'downloading', 'installing' (Android installer shown) or 'error'.
+  final RxString downloadStatus = ''.obs;
+  final RxInt downloadProgress = 0.obs;
+  StreamSubscription<OtaEvent>? _otaSub;
+
+  /// Downloads the new APK inside the app and opens Android's installer when done.
+  /// Auto-starts once per session; [force] re-runs it (Install / Retry button).
+  void startAutoUpdate(AppVersionInfo info, {bool force = false}) {
+    if (kIsWeb || !Platform.isAndroid || _otaSub != null) return;
+    if (!force && downloadStatus.value.isNotEmpty) return;
+    downloadStatus.value = 'downloading';
+    downloadProgress.value = 0;
+    // New OtaUpdate() each run: the plugin caches its stream, so a reused instance never restarts.
+    _otaSub = OtaUpdate()
+        .execute(
+          resolveDownloadUrl(info.downloadUrl),
+          destinationFilename: 'DairyDesk_${info.latestVersion}.apk',
+        )
+        .listen(
+          (event) {
+            switch (event.status) {
+              case OtaStatus.DOWNLOADING:
+                downloadProgress.value =
+                    int.tryParse(event.value ?? '') ?? downloadProgress.value;
+              case OtaStatus.INSTALLING:
+              case OtaStatus.INSTALLATION_DONE:
+                downloadStatus.value = 'installing';
+              default:
+                developer.log('OTA failed: ${event.status} ${event.value}', name: 'AppUpdateService');
+                downloadStatus.value = 'error';
+            }
+          },
+          onError: (Object e) {
+            developer.log('OTA error: $e', name: 'AppUpdateService');
+            downloadStatus.value = 'error';
+            _otaSub = null;
+          },
+          onDone: () => _otaSub = null,
+        );
+  }
 
   /// Trigger an update check. If update is detected, redirects directly to AppUpdateScreen.
   Future<AppVersionInfo?> checkForUpdate({
@@ -159,6 +202,7 @@ class AppUpdateService {
   void navigateToUpdateScreen(AppVersionInfo info) {
     hasUpdate.value = true;
     latestInfo.value = info;
+    startAutoUpdate(info);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (Get.currentRoute == '/AppUpdateScreen') return;
@@ -172,15 +216,16 @@ class AppUpdateService {
     });
   }
 
-  /// Resolves the download URL against the API baseUrl if relative, and launches via external application
-  Future<bool> launchDownloadUrl(String url) async {
-    String resolvedUrl = url.trim();
-    if (resolvedUrl.startsWith('/')) {
-      final base = api.baseUrl.replaceAll(RegExp(r'/+$'), '');
-      resolvedUrl = '$base$resolvedUrl';
-    }
+  /// Resolves a relative download URL against the API baseUrl.
+  String resolveDownloadUrl(String url) {
+    final trimmed = url.trim();
+    if (!trimmed.startsWith('/')) return trimmed;
+    return '${api.baseUrl.replaceAll(RegExp(r'/+$'), '')}$trimmed';
+  }
 
-    final uri = Uri.parse(resolvedUrl);
+  /// Opens the APK link in the browser (fallback when the in-app download fails).
+  Future<bool> launchDownloadUrl(String url) async {
+    final uri = Uri.parse(resolveDownloadUrl(url));
     try {
       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (launched) return true;
