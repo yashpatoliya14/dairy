@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
+import 'saved_tick.dart';
 import 'dairy_milk_loader.dart';
 
 /// Milk entry sheet shared by the daily collection screen and the customer page.
@@ -36,8 +37,12 @@ Future<void> showMilkEntryDialog(
       existingPrice: (existingEntry?['price'] as num?)?.toDouble() ?? defaultPrice,
     ),
   );
-  // No popup on success: it would cover the list and slow down the next entry.
-  if (result == null || result.ok) return;
+  if (result == null) return;
+  // No popup on success, it would slow down the next entry; just a buzz and a quick tick.
+  if (result.ok) {
+    if (context.mounted) showSavedTick(context);
+    return;
+  }
   messenger.showSnackBar(
     SnackBar(
       content: Text(result.message),

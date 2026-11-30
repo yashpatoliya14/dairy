@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../widgets/monthly_entries_screen.dart';
 import '../widgets/payment_entry_sheet.dart';
+import '../widgets/saved_tick.dart';
 
 class MonthlyMilkCardScreen extends StatefulWidget {
   const MonthlyMilkCardScreen({
@@ -927,6 +928,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                       }
                                       // No success popup: the card already shows the new value.
                                       navigator.pop();
+                                      if (mounted) showSavedTick(this.context);
                                     } catch (err) {
                                       setModalState(() {
                                         isSubmitting = false;
