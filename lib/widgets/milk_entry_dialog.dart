@@ -36,7 +36,8 @@ Future<void> showMilkEntryDialog(
       existingPrice: (existingEntry?['price'] as num?)?.toDouble() ?? defaultPrice,
     ),
   );
-  if (result == null) return;
+  // No popup on success: it would cover the list and slow down the next entry.
+  if (result == null || result.ok) return;
   messenger.showSnackBar(
     SnackBar(
       content: Text(result.message),

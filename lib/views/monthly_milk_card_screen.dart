@@ -892,8 +892,6 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                       return;
                                     }
 
-                                    final scaffoldMessenger =
-                                        ScaffoldMessenger.of(context);
                                     final navigator =
                                         Navigator.of(sheetContext);
 
@@ -927,24 +925,8 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                       if (mounted) {
                                         setState(() {});
                                       }
+                                      // No success popup: the card already shows the new value.
                                       navigator.pop();
-
-                                      scaffoldMessenger.showSnackBar(
-                                        SnackBar(
-                                          backgroundColor:
-                                              const Color(0xff166534),
-                                          content: Text(
-                                            entry != null
-                                                ? T.t(
-                                                    'Milk entry updated successfully',
-                                                  )
-                                                : T.t(
-                                                    'Milk entry created successfully',
-                                                  ),
-                                          ),
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
                                     } catch (err) {
                                       setModalState(() {
                                         isSubmitting = false;
