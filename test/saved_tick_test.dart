@@ -22,4 +22,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byIcon(Icons.check_rounded), findsNothing);
   });
+
+  testWidgets('not-saved buzz pulses twice', (tester) async {
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add('${call.arguments}');
+      return null;
+    });
+    notSavedBuzz();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(haptics, ['HapticFeedbackType.heavyImpact', 'HapticFeedbackType.heavyImpact']);
+  });
 }

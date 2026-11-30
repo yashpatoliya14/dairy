@@ -43,3 +43,10 @@ void showSavedTick(BuildContext context) {
   );
   overlay.insert(entry);
 }
+
+/// Two strong pulses, clearly unlike the single save buzz, so the user knows
+/// without looking that the entry did not reach the server.
+void notSavedBuzz() {
+  HapticFeedback.heavyImpact();
+  Future.delayed(const Duration(milliseconds: 180), HapticFeedback.heavyImpact);
+}

@@ -43,6 +43,7 @@ Future<void> showMilkEntryDialog(
     if (context.mounted) showSavedTick(context);
     return;
   }
+  notSavedBuzz();
   messenger.showSnackBar(
     SnackBar(
       content: Text(result.message),
@@ -161,6 +162,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
 
     if (!milkOk && savedItems == 0) {
       setState(() => _saving = null);
+      notSavedBuzz();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(T.t('Could not save milk entry.')), backgroundColor: Colors.red.shade700),
       );

@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/app_update_service.dart';
 import '../widgets/dairy_milk_loader.dart';
+import '../widgets/saved_tick.dart';
 import 'dashboard_controller.dart';
 
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -173,6 +174,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
     final message = api.rejectedEntry.value;
     if (message == null) return;
     api.rejectedEntry.value = null;
+    notSavedBuzz();
     Get.snackbar(
       T.t('Milk entry not saved'),
       message,

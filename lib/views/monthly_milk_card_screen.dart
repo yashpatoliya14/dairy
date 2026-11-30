@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -929,7 +930,12 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                       // No success popup: the card already shows the new value.
                                       navigator.pop();
                                       if (mounted) showSavedTick(this.context);
+                                      // Kept on the phone but the send failed (offline): warn with the not-saved buzz.
+                                      unawaited(widget.api.flushOutbox().then((_) {
+                                        if (widget.api.pendingEntries.value > 0) notSavedBuzz();
+                                      }));
                                     } catch (err) {
+                                      notSavedBuzz();
                                       setModalState(() {
                                         isSubmitting = false;
                                         localError = err.toString();

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_controller.dart';
 import '../services/api_service.dart';
+import '../widgets/saved_tick.dart';
 
 class DashboardController extends GetxController {
   DashboardController(this.api);
@@ -427,7 +428,11 @@ class DashboardController extends GetxController {
         mode: mode,
       );
       // Stored on the phone, so confirm now; the list refreshes once the server has it.
-      unawaited(api.flushOutbox().then((_) => loadTodaySummary()));
+      unawaited(api.flushOutbox().then((_) {
+        // Kept on the phone but the send failed (offline): warn with the not-saved buzz.
+        if (api.pendingEntries.value > 0) notSavedBuzz();
+        return loadTodaySummary();
+      }));
       return true;
     } catch (_) {
       return false;
