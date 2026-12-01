@@ -49,6 +49,7 @@ class BillFigures {
     required this.totalDue,
     required this.advanceLeft,
     required this.matchesLedger,
+    this.perDay = const [],
   });
 
   final DateTime from;
@@ -70,6 +71,9 @@ class BillFigures {
   /// False when the entries and the ledger disagree (stale data); nothing is sent then.
   final bool matchesLedger;
 
+  /// Days of the period with an entry or item, in order: (day, liters, milk + items amount).
+  final List<(DateTime, double, double)> perDay;
+
   double get amount => _money(milkAmount + otherAmount);
 }
 
@@ -88,6 +92,12 @@ BillFigures billFigures(BillType type, DateTime day, List<Map> entries, Map summ
 
   var liters = 0.0, milk = 0.0, monthMilk = 0.0, days = 0, any = false;
   final prices = <double>{};
+  final byDay = <int, (double, double)>{};
+  void addDay(int d, double l, double amt) {
+    final (pl, pa) = byDay[d] ?? (0.0, 0.0);
+    byDay[d] = (pl + l, pa + amt);
+  }
+
   for (final e in entries) {
     final d = _dayOf(e['entryDate']);
     final l = _num(e['liters']);
@@ -97,6 +107,7 @@ BillFigures billFigures(BillType type, DateTime day, List<Map> entries, Map summ
     any = true;
     liters += l;
     milk += total;
+    addDay(d!.day, l, total);
     if (l > 0) {
       days++;
       prices.add(_num(e['price']));
@@ -109,6 +120,7 @@ BillFigures billFigures(BillType type, DateTime day, List<Map> entries, Map summ
     if (inRange(d)) {
       any = true;
       other += _num(i['amount']);
+      addDay(d!.day, 0, _num(i['amount']));
     }
   }
   liters = _money(liters);
@@ -145,35 +157,57 @@ BillFigures billFigures(BillType type, DateTime day, List<Map> entries, Map summ
     totalDue: totalDue,
     advanceLeft: advanceLeft,
     matchesLedger: matches,
+    perDay: [
+      for (final d in byDay.keys.toList()..sort())
+        (DateTime(day.year, day.month, d), _money(byDay[d]!.$1), _money(byDay[d]!.$2)),
+    ],
   );
 }
 
-// Message text per language. Mirrors the approved milk_* WhatsApp templates line for line,
-// so "Open in WhatsApp" and the preview say exactly what the API sends.
+/// Day label inside weekly / bi-weekly bills, e.g. "01-12".
+String billDayLabel(DateTime d) => '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}';
+
+/// {{4}} of the weekly / bi-weekly templates: every day joined with " | ", then the period
+/// total and balance due. Must match bill-templates.ts on the server.
+String billDaysLine(BillFigures f, String lang) {
+  final w = _words[lang] ?? _words['en']!;
+  String rs(double v) => '₹${v.toStringAsFixed(2)}';
+  return [
+    for (final (d, l, amt) in f.perDay)
+      l == 0 && amt == 0 ? '${billDayLabel(d)} -' : '${billDayLabel(d)} ${billQty(l)} ${w['l']} ${rs(amt)}',
+    '${w['total']} ${billQty(f.liters)} ${w['l']} ${rs(f.amount)} · ${w['due']} ${rs(f.totalDue)}',
+  ].join(' | ');
+}
+
+// Message text per language. Mirrors the milk_* WhatsApp templates line for line (header in
+// bold, footer last), so "Open in WhatsApp" and the preview say exactly what the API sends.
 const _words = <String, Map<String, String>>{
   'en': {
     'daily': 'Daily Milk Bill', 'weekly': 'Weekly Milk Bill', 'biweekly': 'Bi-Weekly Milk Bill',
     'monthly': 'Monthly Milk Bill', 'hello': 'Hello', 'date': 'Date', 'milk': 'Milk', 'rate': 'Rate',
     'perL': 'per litre', 'amount': 'Amount', 'dairy': 'Dairy', 'distributor': 'Distributor',
     'period': 'Period', 'to': 'to', 'customer': 'Customer', 'month': 'Month', 'totalMilk': 'Total Milk',
-    'slashL': '/L', 'prevDue': 'Previous Due', 'totalDue': 'Total Due', 'l': 'L', 'milkWord': 'milk',
-    'due': 'Total due', 'thanks': 'For any queries, please contact us. Thank you! 🙏',
+    'slashL': '/L', 'prevDue': 'Previous Due', 'totalDue': 'Total Due', 'l': 'L',
+    'total': 'Total', 'due': 'Due', 'truck': '🚚 ', 'dailyFooter': 'This is your official milk bill.',
+    'monthlyFooter': 'This is your official monthly milk bill.',
   },
   'hi': {
     'daily': 'दैनिक दूध बिल', 'weekly': 'साप्ताहिक दूध बिल', 'biweekly': 'पाक्षिक दूध बिल',
     'monthly': 'मासिक दूध बिल', 'hello': 'नमस्ते', 'date': 'तारीख', 'milk': 'दूध', 'rate': 'भाव',
     'perL': 'प्रति लीटर', 'amount': 'राशि', 'dairy': 'डेयरी', 'distributor': 'वितरक',
     'period': 'अवधि', 'to': 'से', 'customer': 'ग्राहक', 'month': 'महीना', 'totalMilk': 'कुल दूध',
-    'slashL': '/लीटर', 'prevDue': 'पिछला बकाया', 'totalDue': 'कुल बकाया', 'l': 'लीटर', 'milkWord': 'दूध',
-    'due': 'कुल बकाया', 'thanks': 'किसी भी जानकारी या सहायता के लिए कृपया हमसे संपर्क करें। धन्यवाद! 🙏',
+    'slashL': '/लीटर', 'prevDue': 'पिछला बकाया', 'totalDue': 'कुल बकाया', 'l': 'लीटर',
+    'total': 'कुल', 'due': 'बकाया', 'truck': '', 'dailyFooter': 'यह आपका आधिकारिक दूध बिल है।',
+    'monthlyFooter': 'यह आपका आधिकारिक मासिक दूध बिल है।',
   },
   'gu': {
     'daily': 'દૈનિક દૂધ બિલ', 'weekly': 'સાપ્તાહિક દૂધ બિલ', 'biweekly': 'પખવાડિક દૂધ બિલ',
     'monthly': 'માસિક દૂધ બિલ', 'hello': 'નમસ્તે', 'date': 'તારીખ', 'milk': 'દૂધ', 'rate': 'ભાવ',
     'perL': 'પ્રતિ લિટર', 'amount': 'રકમ', 'dairy': 'ડેરી', 'distributor': 'વિતરક',
     'period': 'સમયગાળો', 'to': 'થી', 'customer': 'ગ્રાહક', 'month': 'મહિનો', 'totalMilk': 'કુલ દૂધ',
-    'slashL': '/લિટર', 'prevDue': 'અગાઉની બાકી', 'totalDue': 'કુલ બાકી', 'l': 'લિટર', 'milkWord': 'દૂધ',
-    'due': 'કુલ બાકી', 'thanks': 'કોઈ પ્રશ્ન હોય તો અમારો સંપર્ક કરો. આભાર! 🙏',
+    'slashL': '/લિટર', 'prevDue': 'અગાઉની બાકી', 'totalDue': 'કુલ બાકી', 'l': 'લિટર',
+    'total': 'કુલ', 'due': 'બાકી', 'truck': '🚚 ', 'dailyFooter': 'આ તમારું સત્તાવાર દૂધ બિલ છે.',
+    'monthlyFooter': 'આ તમારું સત્તાવાર માસિક દૂધ બિલ છે.',
   },
 };
 
@@ -191,26 +225,23 @@ String billMessage(
   final w = _words[lang] ?? _words['en']!;
   final qty = '${billQty(f.liters)} ${w['l']}';
   String rs(double v) => '₹${v.toStringAsFixed(2)}';
-  final footer = '🏪 ${w['dairy']}: $dairy\n'
-      '🚚 ${w['distributor']}: $owner${phone.isEmpty ? '' : ' ($phone)'}\n\n'
-      '${w['thanks']}';
+  // The Hindi templates have no 🚚 on the distributor line.
+  final contact = '🏪 ${w['dairy']}: $dairy\n'
+      '${w['truck']}${w['distributor']}: $owner${phone.isEmpty ? '' : ' ($phone)'}';
   switch (type) {
     case BillType.daily:
       return '*${w['daily']}*\n${w['hello']} $customer,\n📅 ${w['date']}: ${billDate(f.from)}\n\n'
           '🥛 ${w['milk']}: $qty\n💰 ${w['rate']}: ${rs(f.rate)} ${w['perL']}\n🧾 ${w['amount']}: ${rs(f.amount)}\n\n'
-          '$footer';
+          '$contact\n\n_${w['dailyFooter']}_';
     case BillType.weekly:
     case BillType.biweekly:
-      final summary = lang == 'en'
-          ? '$qty ${w['milkWord']} · ${w['amount']} ${rs(f.amount)} · ${w['due']} ${rs(f.totalDue)}'
-          : '${w['milkWord']} $qty · ${w['amount']} ${rs(f.amount)} · ${w['due']} ${rs(f.totalDue)}';
       return '*${w[type.name]}*\n${w['hello']} $customer,\n'
-          '📆 ${w['period']}: ${billDate(f.from)} ${w['to']} ${billDate(f.to)}\n\n🥛 $summary\n\n$footer';
+          '📆 ${w['period']}: ${billDate(f.from)} ${w['to']} ${billDate(f.to)}\n\n🥛 ${billDaysLine(f, lang)}\n\n$contact';
     case BillType.monthly:
       return '*${w['monthly']}*\n👤 ${w['customer']}: $customer\n🗓️ ${w['month']}: $monthLabel\n\n'
           '🥛 ${w['totalMilk']}: $qty\n💰 ${w['rate']}: ${rs(f.rate)}${w['slashL']}\n'
           '🧾 ${w['amount']}: ${rs(f.amount)}\n📌 ${w['prevDue']}: ${rs(f.previousDue - f.advance)}\n'
-          '✅ ${w['totalDue']}: ${rs(f.totalDue)}\n\n$footer';
+          '✅ ${w['totalDue']}: ${rs(f.totalDue)}\n\n$contact\n\n_${w['monthlyFooter']}_';
   }
 }
 
@@ -409,6 +440,9 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
         'date': billDate(f.from),
         'periodFrom': billDate(f.from),
         'periodTo': billDate(f.to),
+        'days': [
+          for (final (d, l, amt) in f.perDay) {'date': billDayLabel(d), 'liters': l, 'amount': amt},
+        ],
         'monthName': _monthLabel,
         'totalDays': f.days,
         'liters': f.liters,

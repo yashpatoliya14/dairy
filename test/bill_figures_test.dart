@@ -68,7 +68,15 @@ void main() {
         lang: 'gu', customer: 'Ramesh', monthLabel: '', dairy: 'Shree', owner: 'Haresh', phone: '9876543210');
     expect(gu, contains('પખવાડિક દૂધ બિલ'));
     expect(gu, contains('07-11-2026 થી 21-11-2026'));
-    expect(gu, contains('દૂધ 28 લિટર · રકમ ₹1930.00 · કુલ બાકી ₹2150.00'));
+    // Days 7-20 at 2 L (ghee on 18), no delivery on 21, then total and balance due.
+    expect(gu, contains('07-11 2 લિટર ₹120.00 | 08-11'));
+    expect(gu, contains('18-11 2 લિટર ₹370.00'));
+    expect(gu, contains('20-11 2 લિટર ₹120.00 | 21-11 - | કુલ 28 લિટર ₹1930.00 · બાકી ₹2150.00'));
+    expect(gu, contains('🚚 વિતરક: Haresh (9876543210)'));
+    expect(gu, isNot(contains('આભાર')));
+    final hi = billMessage(BillType.daily, billFigures(BillType.daily, DateTime(2026, 11, 3), entries, summary),
+        lang: 'hi', customer: 'Ramesh', monthLabel: '', dairy: 'Shree', owner: 'Haresh', phone: '1');
+    expect(hi, contains('🏪 डेयरी: Shree\nवितरक: Haresh (1)\n\n_यह आपका आधिकारिक दूध बिल है।_'));
     final m = billMessage(BillType.monthly, billFigures(BillType.monthly, DateTime(2026, 11), entries, summary),
         lang: 'en', customer: 'Ramesh', monthLabel: 'November 2026', dairy: 'Shree', owner: 'Haresh', phone: '');
     expect(m, contains('🧾 Amount: ₹2650.00\n📌 Previous Due: ₹500.00\n✅ Total Due: ₹2150.00'));
