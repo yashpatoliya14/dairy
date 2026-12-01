@@ -84,4 +84,22 @@ void main() {
     expect(find.text('₹3050 for 1 year'), findsOneWidget);
     expect(find.textContaining('You save ₹538'), findsOneWidget);
   });
+
+  testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
+    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: PlanDetailsCard(controller: controller))));
+    expect(find.byType(PlanSkeleton), findsOneWidget);
+  });
+
+  testWidgets('trial user: plans screen draws at once with the price fetched at app start', (tester) async {
+    smallPhone(tester);
+    controller.plan.assignAll({'status': 'trial', 'tier': null, 'features': features});
+    await controller.api.planQuote(controller.currentPlanSelection); // what app start does
+    await tester.pumpWidget(GetMaterialApp(home: PlansScreen(controller: controller)));
+    await tester.pump(); // first frame only: no waiting on the network
+
+    expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    expect(find.text('₹3050 for 1 month'), findsOneWidget);
+    expect(find.byType(PlanSkeleton), findsNothing);
+    await tester.pumpAndSettle();
+  });
 }

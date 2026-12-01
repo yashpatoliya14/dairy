@@ -9,7 +9,7 @@
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
         <!-- In-app update: lets Android's installer read the downloaded APK -->
         <provider
             android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"

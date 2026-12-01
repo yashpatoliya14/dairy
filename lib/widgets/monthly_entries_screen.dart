@@ -14,6 +14,7 @@ import 'dairy_milk_loader.dart';
 import 'milk_entry_dialog.dart';
 import 'other_items_section.dart';
 import 'payment_entry_sheet.dart';
+import 'plan_widgets.dart';
 import 'send_whatsapp_bill_sheet.dart';
 
 /// Full-screen monthly milk entry table for a single customer.
@@ -514,10 +515,6 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
       v == v.roundToDouble() ? v.toStringAsFixed(1) : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
 
   Widget _buildSmallProfessionalBill(BuildContext context, ColorScheme cs) {
-    final monthName = _monthLabel(
-      controller.selectedMonth.value,
-      controller.selectedYear.value,
-    );
     final daysInMonth = controller.daysInMonth.value;
     final totalLiters = controller.totalLiters.value;
     final totalAmount = controller.billTotalAmount;
@@ -648,17 +645,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                               api: widget.api,
                               customer: widget.customer,
                               initialBillType: BillType.monthly,
-                              initialMonthName: monthName,
-                              initialTotalDays: daysInMonth,
-                              initialMonthlyLiters: totalLiters,
-                              initialRate: effectiveRate,
-                              initialMonthlyAmount: totalAmount,
-                              initialPaidAmount: controller.hasPayment.value
-                                  ? controller.paymentReceived.value
-                                  : 0.0,
-                              initialPreviousDue: controller.pastMonthsDue.value,
-                              initialAdvanceCredit: controller.netAdvance.value,
-                              initialMonthToDateBill: totalAmount,
+                              year: controller.selectedYear.value,
+                              month: controller.selectedMonth.value,
                             );
                           },
                           icon: const Icon(LucideIcons.messageCircle, size: 15),
@@ -685,6 +673,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                         ),
                       ),
                       // Send the month as a milk-card PDF (share sheet on the web app).
+                      // PDF bills come with plans that send bills (Standard and up).
+                      if (apiBillKinds().isNotEmpty) ...[
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton.icon(
@@ -719,6 +709,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
                           ),
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ],

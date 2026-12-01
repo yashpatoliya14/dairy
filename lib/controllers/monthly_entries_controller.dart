@@ -51,8 +51,8 @@ class MonthlyEntriesController extends GetxController {
 
   // Dairy & Distributor profile
   final dairyName = 'Dairy Desk'.obs;
-  final distributorName = 'Haresh Sambad'.obs;
-  final distributorPhone = '+91 9104152524'.obs;
+  final distributorName = ''.obs;
+  final distributorPhone = ''.obs;
 
   // Month state
   final selectedYear = DateTime.now().year.obs;
@@ -162,11 +162,33 @@ class MonthlyEntriesController extends GetxController {
   void onInit() {
     super.onInit();
     api.addPaymentChangeListener(_handleExternalPaymentChange);
+    _deliveries = api.deliveredEntries.listen(_onEntryDelivered);
+  }
+
+  StreamSubscription<Map<String, dynamic>>? _deliveries;
+
+  /// Last month payload from the server (before queued entries are laid over it).
+  Map<String, dynamic>? _serverMonth;
+  String _serverMonthKey = '';
+  String get _monthKey => '$customerId|${selectedYear.value}|${selectedMonth.value}';
+
+  /// The server saved an entry for this customer: put its numbers into the month copy
+  /// and refresh the bill, which the server calculates.
+  void _onEntryDelivered(Map<String, dynamic> saved) {
+    if (saved['customerId'] != customerId) return;
+    final month = _serverMonth;
+    if (month != null && _serverMonthKey == _monthKey) {
+      _serverMonth = _withEntry(month, '${saved['entryDate']}',
+          (old) => {...?old, 'entryDate': saved['entryDate'], 'liters': saved['liters'], 'price': saved['price'], 'total': saved['total']});
+      _showMonth();
+    }
+    unawaited(loadBillSummary());
   }
 
   @override
   void onClose() {
     api.removePaymentChangeListener(_handleExternalPaymentChange);
+    _deliveries?.cancel();
     super.onClose();
   }
 
@@ -252,14 +274,21 @@ class MonthlyEntriesController extends GetxController {
   Future<void> loadMonth() async {
     if (customerId.isEmpty) return;
     final cached = api.cachedMonth(customerId, selectedYear.value, selectedMonth.value);
-    if (cached?['month'] is Map) _applyMonth(Map<String, dynamic>.from(cached!['month'] as Map));
+    // The cache is dropped when an entry is sent; the copy on screen is still right for this month.
+    final shown = _serverMonthKey == _monthKey ? _serverMonth : null;
+    if (cached?['month'] is Map) {
+      _applyMonth(Map<String, dynamic>.from(cached!['month'] as Map));
+    } else if (shown != null) {
+      _showMonth();
+    }
     if (cached?['summary'] is Map) _applySummary(Map<String, dynamic>.from(cached!['summary'] as Map));
     // Cached data is already on screen; the fresh fetch below just replaces it quietly.
-    loading.value = cached?['month'] == null || cached?['summary'] == null;
+    loading.value = cached?['month'] == null && shown == null;
     error.value = '';
     try {
       // Run customer profile refresh in background without stalling month display
       unawaited(refreshCustomer());
+      var seen = api.entriesDelivered;
       final results = await Future.wait([
         api.getMilkEntriesForMonth(
           customerId,
@@ -269,7 +298,14 @@ class MonthlyEntriesController extends GetxController {
         loadPayment(),
         loadBillSummary(),
       ]);
-      _applyMonth(results[0] as Map<String, dynamic>);
+      var month = results[0] as Map<String, dynamic>;
+      // An entry reached the server during the read: read again, the reply may predate it.
+      while (seen != api.entriesDelivered) {
+        seen = api.entriesDelivered;
+        month = await api.getMilkEntriesForMonth(customerId,
+            year: selectedYear.value, month: selectedMonth.value);
+      }
+      _applyMonth(month);
     } catch (e) {
       error.value = e.toString();
       developer.log('Failed to load month: $e', name: 'MonthlyEntries');
@@ -278,7 +314,14 @@ class MonthlyEntriesController extends GetxController {
     }
   }
 
-  void _applyMonth(Map<String, dynamic> data) {
+  void _applyMonth(Map<String, dynamic> server) {
+    _serverMonth = server;
+    _serverMonthKey = _monthKey;
+    _showMonth();
+  }
+
+  void _showMonth() {
+    final data = _withQueued(_serverMonth ?? const {});
     daysInMonth.value = data['daysInMonth'] as int? ?? 30;
     totalLiters.value = _asDouble(data['totalLiters'], 0.0);
     totalAmount.value = _asDouble(data['totalAmount'], 0.0);
@@ -290,6 +333,50 @@ class MonthlyEntriesController extends GetxController {
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
     );
+  }
+
+  /// Server month plus this customer's entries still in the outbox, so a save shows at once.
+  Map<String, dynamic> _withQueued(Map<String, dynamic> data) {
+    final prefix = _dateString(selectedYear.value, selectedMonth.value, 1).substring(0, 8);
+    var month = data;
+    for (final q in api.queuedEntries(customerId: customerId)) {
+      final date = '${q['entryDate']}';
+      if (date.startsWith(prefix)) {
+        month = _withEntry(month, date, (old) => ApiService.mergeEntry(old, q));
+      }
+    }
+    return month;
+  }
+
+  /// [data] with the entry on [date] replaced by `next(old)`; totals shift by the change,
+  /// so anything else the server counts in them stays.
+  static Map<String, dynamic> _withEntry(
+      Map<String, dynamic> data, String date, Map Function(Map? old) next) {
+    String day(Object? d) => '$d'.length >= 10 ? '$d'.substring(0, 10) : '$d';
+    final entries = (data['entries'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final at = entries.indexWhere((e) => day(e['entryDate']) == day(date));
+    final old = at < 0 ? null : entries[at];
+    final entry = Map<String, dynamic>.from(next(old));
+    if (at < 0) {
+      entries
+        ..add(entry)
+        ..sort((a, b) => '${a['entryDate']}'.compareTo('${b['entryDate']}'));
+    } else {
+      entries[at] = entry;
+    }
+    double r2(double v) => (v * 100).round() / 100;
+    return {
+      ...data,
+      'entries': entries,
+      'entriesCount': entries.length,
+      'totalLiters': r2(_asDouble(data['totalLiters'], 0) +
+          _asDouble(entry['liters'], 0) - _asDouble(old?['liters'], 0)),
+      'totalAmount': r2(_asDouble(data['totalAmount'], 0) +
+          _asDouble(entry['total'], 0) - _asDouble(old?['total'], 0)),
+    };
   }
 
   /// Get the entry for a specific day (1-indexed), or null.

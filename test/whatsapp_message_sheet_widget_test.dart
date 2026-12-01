@@ -6,13 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 class _StubApi extends ApiService {
   _StubApi() : super(baseUrl: 'http://localhost:3000');
 
+  // Ledger: past due 50 + this month 210 = 260 due.
   @override
   Future<Map<String, dynamic>> getCustomerBillSummary({
     required String customerId,
     required int year,
     required int month,
   }) async =>
-      {'thisMonthBill': 300, 'pastMonthsDue': 50};
+      {'thisMonthBill': 210, 'grossPastDue': 50, 'netBalanceDue': 260, 'netAdvance': 0};
 
   @override
   Future<Map<String, dynamic>> getMilkEntriesForMonth(
@@ -27,6 +28,10 @@ class _StubApi extends ApiService {
       ],
     };
   }
+
+  @override
+  Future<Map<String, dynamic>> getProfile() async =>
+      {'dairyName': 'Shree Dairy', 'name': 'Haresh', 'phoneNumber': '9000000000'};
 }
 
 void main() {
@@ -52,11 +57,12 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.text('+91 98765 43210'), findsOneWidget);
     expect(find.text('WhatsApp Message'), findsOneWidget);
-    // Daily template uses today's recorded entry, not the customer default.
-    expect(find.textContaining('3.0 L @ ₹70.00/L'), findsOneWidget);
+    // Daily bill uses today's recorded entry, not the customer default, and the account's contact.
+    expect(find.textContaining('🥛 Milk: 3 L\n💰 Rate: ₹70.00 per litre\n🧾 Amount: ₹210.00'), findsOneWidget);
+    expect(find.textContaining('🚚 Distributor: Haresh (9000000000)'), findsOneWidget);
 
-    await tester.tap(find.text('Monthly Bill Statement'));
+    await tester.tap(find.text('Monthly'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('MILK BILL STATEMENT'), findsOneWidget);
+    expect(find.textContaining('📌 Previous Due: ₹50.00\n✅ Total Due: ₹260.00'), findsOneWidget);
   });
 }

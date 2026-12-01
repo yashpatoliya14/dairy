@@ -274,10 +274,18 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  final _planQuotes = <String, Map<String, dynamic>>{};
+
+  /// Last server price for this exact selection, so the plans screen shows it at once.
+  Map<String, dynamic>? cachedPlanQuote(Map<String, dynamic> selection) =>
+      _planQuotes[jsonEncode(selection)];
+
   /// Server price for a plan selection (tier, periodMonths, weekly, customers...).
   Future<Map<String, dynamic>> planQuote(Map<String, dynamic> selection) async {
     final response = await _send('POST', '/api/plan-quote', body: selection);
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final quote = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    _planQuotes[jsonEncode(selection)] = quote;
+    return quote;
   }
 
   /// Razorpay order for the selection: order_id, amount (paise), currency, key_id.
@@ -901,6 +909,15 @@ class ApiService {
   /// Entries saved on this phone that the server has not accepted yet.
   final ValueNotifier<int> pendingEntries = ValueNotifier(0);
 
+  /// Counts entries the server has accepted. A read that started before the count changed
+  /// may miss the entry, so callers fetch again instead of showing it.
+  int entriesDelivered = 0;
+
+  /// The day's entry as the server saved it (customerId, entryDate, liters, price, total),
+  /// sent synchronously right after it leaves the outbox, so screens never count it twice.
+  Stream<Map<String, dynamic>> get deliveredEntries => _delivered.stream;
+  final _delivered = StreamController<Map<String, dynamic>>.broadcast(sync: true);
+
   /// Set when the server refuses a queued entry for good, so the UI can tell the user.
   final ValueNotifier<String?> rejectedEntry = ValueNotifier(null);
 
@@ -914,6 +931,9 @@ class ApiService {
     }
     return _outbox!;
   }
+
+  /// Reads the saved queue from the phone, so [queuedEntries] is right from startup.
+  Future<void> loadOutbox() => _loadOutbox();
 
   Future<void> _saveOutbox() async {
     pendingEntries.value = _outbox!.length;
@@ -929,6 +949,35 @@ class ApiService {
     b[8] = (b[8] & 0x3f) | 0x80;
     final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+
+  /// Queued entries the server has not accepted yet, oldest first, optionally for one
+  /// customer and/or date ('YYYY-MM-DD'). Screens lay these over server data so a save
+  /// shows at once and a slow server reply can't hide it.
+  List<Map<String, dynamic>> queuedEntries({String? customerId, String? date}) => [
+        for (final e in _outbox ?? const <Map<String, dynamic>>[])
+          if ((customerId == null || e['customerId'] == customerId) &&
+              (date == null || e['entryDate'] == date))
+            e,
+      ];
+
+  /// The day's entry after applying [queued] on top of [existing], with the server's math:
+  /// 'replace' (or no entry yet) sets liters, otherwise liters add up; the new price wins;
+  /// total = round(liters * price, 2), or 0 when either is 0.
+  static Map<String, dynamic> mergeEntry(Map? existing, Map queued) {
+    double r2(num v) => (v * 100 + (v >= 0 ? 1e-7 : -1e-7)).round() / 100;
+    final liters = r2(_asDouble(queued['liters']));
+    final price = r2(_asDouble(queued['price']));
+    final total = existing == null || queued['mode'] == 'replace'
+        ? liters
+        : r2(_asDouble(existing['liters']) + liters);
+    return {
+      ...?existing?.cast<String, dynamic>(),
+      'entryDate': queued['entryDate'],
+      'liters': total,
+      'price': price,
+      'total': total > 0 && price > 0 ? r2(total * price) : 0.0,
+    };
   }
 
   /// Saves a milk entry on the phone and returns at once; [flushOutbox] delivers it.
@@ -970,12 +1019,27 @@ class ApiService {
       final outbox = await _loadOutbox();
       while (outbox.isNotEmpty && hasSession) {
         final item = outbox.first;
+        Map<String, dynamic>? saved; // the day's entry as the server stored it
+        var accepted = false;
         try {
-          await _send(
+          final response = await _send(
             'POST',
             '/customers/${item['customerId']}/entries',
             body: Map<String, dynamic>.from(item)..remove('customerId'),
           );
+          accepted = true;
+          final body = jsonDecode(response.body);
+          if (body is Map && body['liters'] is num) {
+            saved = {
+              'customerId': item['customerId'],
+              'entryDate': item['entryDate'],
+              'liters': body['liters'],
+              'price': body['price'],
+              'total': body['total'],
+            };
+          }
+        } on FormatException {
+          // Accepted but unreadable reply: screens pick it up on their next server read.
         } on ApiException catch (e) {
           final s = e.statusCode;
           if (s == 0 || s == 401 || s == 408 || s == 429 || s >= 500) rethrow;
@@ -984,6 +1048,8 @@ class ApiService {
           rejectedEntry.value = '${item['entryDate']}: ${e.message}';
         }
         outbox.removeAt(0);
+        if (accepted) entriesDelivered++;
+        if (saved != null) _delivered.add(saved);
         await _saveOutbox();
         notifyEntryChanged();
       }

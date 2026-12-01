@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -24,12 +25,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Signing secrets stay out of git: android/key.properties locally, env vars in CI.
+    val keyProps = Properties().apply {
+        rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    fun secret(name: String, env: String): String? = keyProps.getProperty(name) ?: System.getenv(env)
+
     signingConfigs {
         create("release") {
-            storeFile = file("dairy-release.keystore")
-            storePassword = "dairy@desk123"
-            keyAlias = "dairy"
-            keyPassword = "dairy@desk123"
+            storeFile = file(secret("storeFile", "ANDROID_KEYSTORE_PATH") ?: "dairy-release.keystore")
+            storePassword = secret("storePassword", "ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = secret("keyAlias", "ANDROID_KEY_ALIAS") ?: "dairy"
+            keyPassword = secret("keyPassword", "ANDROID_KEY_PASSWORD")
             enableV1Signing = true
             enableV2Signing = true
         }

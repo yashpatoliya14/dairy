@@ -26,6 +26,7 @@ import 'widgets/paged_list_view.dart';
 import 'widgets/plan_widgets.dart';
 import 'widgets/send_whatsapp_bill_sheet.dart';
 import 'widgets/reminder_settings_sheet.dart';
+import 'widgets/payment_qr_tile.dart';
 import 'widgets/support_bottom_sheet.dart';
 import 'widgets/whatsapp_messaging_screen.dart';
 
@@ -2096,10 +2097,6 @@ class _CustomerTile extends StatelessWidget {
                             context,
                             api: api,
                             customer: customer,
-                            initialMonthToDateBill: double.tryParse('${customer['thisMonthBill']}'),
-                            initialPreviousDue: double.tryParse('${customer['pastMonthsDue'] ?? customer['grossPastDue']}'),
-                            initialAdvanceCredit: double.tryParse('${customer['advanceApplied'] ?? customer['grossPastAdvance'] ?? customer['netAdvance']}'),
-                            initialPaidAmount: double.tryParse('${customer['thisMonthPaid']}'),
                           );
                         }
                         if (value == 'edit') _edit(context);
@@ -2803,18 +2800,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                   context,
                   api: widget.api,
                   customer: _customer,
-                  initialMonthToDateBill: _billSummary != null
-                      ? double.tryParse('${_billSummary!['thisMonthBill']}')
-                      : double.tryParse('${_customer['thisMonthBill']}'),
-                  initialPreviousDue: _billSummary != null
-                      ? double.tryParse('${_billSummary!['pastMonthsDue'] ?? _billSummary!['grossPastDue']}')
-                      : double.tryParse('${_customer['pastMonthsDue'] ?? _customer['grossPastDue']}'),
-                  initialAdvanceCredit: _billSummary != null
-                      ? double.tryParse('${_billSummary!['advanceApplied'] ?? _billSummary!['grossPastAdvance'] ?? _billSummary!['netAdvance']}')
-                      : double.tryParse('${_customer['advanceApplied'] ?? _customer['grossPastAdvance'] ?? _customer['netAdvance']}'),
-                  initialPaidAmount: _billSummary != null
-                      ? double.tryParse('${_billSummary!['thisMonthPaid']}')
-                      : double.tryParse('${_customer['thisMonthPaid']}'),
                 ),
               ),
             ),
@@ -3241,6 +3226,13 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (Get.isRegistered<DashboardController>())
           PlanDetailsCard(controller: Get.find<DashboardController>()),
+        const SizedBox(height: 18),
+
+        _SettingsSectionTitle(
+          title: T.t('Payment QR'),
+          icon: LucideIcons.qrCode,
+        ),
+        const PaymentQrTile(),
         const SizedBox(height: 18),
 
         // 2. Language & Localization

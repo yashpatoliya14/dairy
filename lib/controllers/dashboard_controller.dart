@@ -21,6 +21,27 @@ class DashboardController extends GetxController {
   /// Unknown plan (not loaded yet) allows; the server enforces it anyway.
   bool get dailyMessagesAllowed =>
       (plan['features'] as Map?)?['daily'] != false;
+
+  /// The active plan as a checkout selection (Standard monthly when none), in the
+  /// same key order the plans screen sends, so cached prices match.
+  Map<String, dynamic> get currentPlanSelection {
+    final f = Map<String, dynamic>.from(plan['features'] as Map? ?? {});
+    final active = plan['status'] == 'active' &&
+        const ['starter', 'standard', 'custom'].contains(plan['tier']);
+    final tier = active ? '${plan['tier']}' : 'standard';
+    return {
+      'tier': tier,
+      'periodMonths': active && plan['periodMonths'] == 12 ? 12 : 1,
+      'weekly': active && f['weekly'] == true,
+      if (tier == 'custom') ...{
+        'customers': (plan['customers'] as num?)?.toInt() ??
+            (customers.isNotEmpty ? customers.length : 100),
+        'biweekly': f['biweekly'] == true,
+        'daily': f['daily'] == true,
+        'qr': f['qr'] == true,
+      },
+    };
+  }
   final dairyName = ''.obs;
   final ownerName = ''.obs;
   final loading = true.obs;
@@ -54,6 +75,12 @@ class DashboardController extends GetxController {
   static const _cacheCustomersKey = 'dash_cache_customers';
   static const _cacheTodaySummaryKey = 'dash_cache_today_summary';
   static const _cacheOtherItemsKey = 'dash_cache_other_items_enabled';
+  static const _cachePlanKey = 'dash_cache_plan';
+
+  // Last server copies; the observables show these plus entries still in the outbox.
+  List<Map<String, dynamic>> _serverCustomers = [];
+  Map<String, dynamic> _serverDay = {};
+  String _serverDayDate = '';
 
   bool get isSelectedDateToday {
     final now = DateTime.now();
@@ -79,14 +106,36 @@ class DashboardController extends GetxController {
   /// Completes once cached data is on screen, so startup needn't wait on the network.
   late final Future<void> hydrated;
 
+  StreamSubscription<Map<String, dynamic>>? _deliveries;
+
   @override
   void onInit() {
     super.onInit();
+    _deliveries = api.deliveredEntries.listen(_onEntryDelivered);
     hydrated = _prehydrateFromCache();
     hydrated.then((_) => load());
   }
 
+  @override
+  void onClose() {
+    _deliveries?.cancel();
+    super.onClose();
+  }
+
+  /// Runs [read] again while entries reached the server during it: such a reply may
+  /// predate them, and they have already left the outbox, so showing it would hide them.
+  Future<T> _freshRead<T>(Future<T> Function() read) async {
+    while (true) {
+      final seen = api.entriesDelivered;
+      final result = await read();
+      if (seen == api.entriesDelivered) return result;
+    }
+  }
+
   Future<void> _prehydrateFromCache() async {
+    try {
+      await api.loadOutbox(); // queued entries must be on screen from the first frame
+    } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
       final dName = prefs.getString(_cacheDairyNameKey);
@@ -101,11 +150,15 @@ class DashboardController extends GetxController {
       if (dLiters != null) defaultLiters.value = dLiters;
       if (dPrice != null) defaultPrice.value = dPrice;
       otherItemsEnabled.value = prefs.getBool(_cacheOtherItemsKey) ?? false;
+      final planRaw = prefs.getString(_cachePlanKey);
+      if (planRaw != null && plan.isEmpty) {
+        plan.assignAll(Map<String, dynamic>.from(jsonDecode(planRaw) as Map));
+      }
 
       if (custRaw != null && custRaw.isNotEmpty) {
         final decoded = jsonDecode(custRaw);
         if (decoded is List) {
-          customers.assignAll(
+          _setCustomers(
             decoded
                 .whereType<Map>()
                 .map((e) => Map<String, dynamic>.from(e))
@@ -135,11 +188,15 @@ class DashboardController extends GetxController {
       await prefs.setDouble(_cacheDefaultLitersKey, defaultLiters.value);
       await prefs.setDouble(_cacheDefaultPriceKey, defaultPrice.value);
       await prefs.setBool(_cacheOtherItemsKey, otherItemsEnabled.value);
-      if (customers.isNotEmpty) {
-        await prefs.setString(_cacheCustomersKey, jsonEncode(customers));
+      // Server copies only: the outbox is laid over them again on the next start.
+      if (_serverCustomers.isNotEmpty) {
+        await prefs.setString(_cacheCustomersKey, jsonEncode(_serverCustomers));
       }
-      if (todaySummary.isNotEmpty) {
-        await prefs.setString(_cacheTodaySummaryKey, jsonEncode(todaySummary));
+      if (_serverDay.isNotEmpty && isSelectedDateToday) {
+        await prefs.setString(_cacheTodaySummaryKey, jsonEncode(_serverDay));
+      }
+      if (plan.isNotEmpty) {
+        await prefs.setString(_cachePlanKey, jsonEncode(plan));
       }
     } catch (_) {}
   }
@@ -154,6 +211,7 @@ class DashboardController extends GetxController {
       await prefs.remove(_cacheCustomersKey);
       await prefs.remove(_cacheTodaySummaryKey);
       await prefs.remove(_cacheOtherItemsKey);
+      await prefs.remove(_cachePlanKey);
     } catch (_) {}
   }
 
@@ -193,8 +251,11 @@ class DashboardController extends GetxController {
 
     try {
       // 1. Instant single-roundtrip bootstrap (profile, settings, customers, todaySummary)
-      final bootstrap = await api.getBootstrapData(date: formattedSelectedDate);
+      final bootstrap = await _freshRead(
+          () => api.getBootstrapData(date: formattedSelectedDate));
       _applyBootstrap(bootstrap);
+      // Price of the user's plan, so "Change plan" opens with it already there.
+      unawaited(api.planQuote(currentPlanSelection).then((_) {}, onError: (_) {}));
     } catch (_) {
       // 2. Parallel graceful fallback
       await Future.wait([
@@ -239,7 +300,7 @@ class DashboardController extends GetxController {
             999999;
         return aNum.compareTo(bNum);
       });
-      customers.assignAll(rawList);
+      _setCustomers(rawList);
     }
     if (data['todaySummary'] is Map) {
       _applySummaryData(
@@ -281,6 +342,113 @@ class DashboardController extends GetxController {
   }
 
   void _applySummaryData(Map<String, dynamic> summaryRes) {
+    _serverDay = summaryRes;
+    _serverDayDate = formattedSelectedDate;
+    _renderDay();
+  }
+
+  void _setCustomers(List<Map<String, dynamic>> list) {
+    _serverCustomers = list;
+    _renderCustomers();
+  }
+
+  /// Re-shows the day list, totals and customer list with queued entries applied.
+  void refreshQueuedEntries() {
+    _renderDay();
+    _renderCustomers();
+  }
+
+  static double _r2(double v) => (v * 100).round() / 100;
+
+  /// [day] with one customer's entry replaced by `next(old)`, totals shifted to match.
+  static Map<String, dynamic> _patchDay(
+      Map<String, dynamic> day, String customerId, Map Function(Map? old) next) {
+    final items = (day['customers'] as List? ?? const []).whereType<Map>().toList();
+    final at = items.indexWhere((i) => '${(i['customer'] as Map?)?['id']}' == customerId);
+    if (at < 0) return day;
+    final item = Map<String, dynamic>.from(items[at]);
+    final old = item['entry'] as Map?;
+    final had = item['hasEntry'] == true || old != null;
+    final entry = next(old);
+    items[at] = item
+      ..['entry'] = entry
+      ..['hasEntry'] = true;
+    final summary = Map<String, dynamic>.from(day['summary'] as Map? ?? {});
+    double n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    summary['totalLiters'] =
+        _r2(n(summary['totalLiters']) + n(entry['liters']) - n(old?['liters']));
+    summary['totalAmount'] =
+        _r2(n(summary['totalAmount']) + n(entry['total']) - n(old?['total']));
+    if (!had) {
+      final done = int.tryParse('${summary['completedEntriesCount']}') ?? 0;
+      final missing = int.tryParse('${summary['missingEntriesCount']}') ?? 0;
+      summary['completedEntriesCount'] = done + 1;
+      summary['missingEntriesCount'] = missing > 0 ? missing - 1 : 0;
+    }
+    return {...day, 'customers': items, 'summary': summary};
+  }
+
+  /// Customer list row with today's entry replaced by `next(old)`.
+  static Map<String, dynamic> _patchCustomerToday(
+      Map<String, dynamic> c, Map Function(Map? old) next) {
+    final entry = next(c['hasTodayEntry'] == true && c['todayLiters'] != null
+        ? {'liters': c['todayLiters'], 'price': c['todayPrice'], 'total': c['todayTotal']}
+        : null);
+    return {
+      ...c,
+      'hasTodayEntry': true,
+      'todayLiters': entry['liters'],
+      'todayPrice': entry['price'],
+      'todayTotal': entry['total'],
+    };
+  }
+
+  static String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  void _renderDay() {
+    var day = _serverDay;
+    if (day.isNotEmpty) {
+      for (final q in api.queuedEntries(date: _serverDayDate)) {
+        day = _patchDay(day, '${q['customerId']}', (old) => ApiService.mergeEntry(old, q));
+      }
+    }
+    _showDay(day);
+  }
+
+  void _renderCustomers() {
+    final queued = api.queuedEntries(date: _ymd(DateTime.now()));
+    if (queued.isEmpty) return customers.assignAll(_serverCustomers);
+    customers.assignAll([
+      for (final c in _serverCustomers)
+        queued.fold<Map<String, dynamic>>(
+          c,
+          (row, q) => q['customerId'] == '${c['id'] ?? c['cid'] ?? ''}'
+              ? _patchCustomerToday(row, (old) => ApiService.mergeEntry(old, q))
+              : row,
+        ),
+    ]);
+  }
+
+  /// The server accepted an entry: write its saved numbers into the server copies,
+  /// so the screen stays right even if a read started before it is still on its way.
+  void _onEntryDelivered(Map<String, dynamic> saved) {
+    final id = '${saved['customerId']}';
+    Map server(Map? old) => {...?old, 'liters': saved['liters'], 'price': saved['price'], 'total': saved['total']};
+    if (saved['entryDate'] == _serverDayDate && _serverDay.isNotEmpty) {
+      _serverDay = _patchDay(_serverDay, id, server);
+    }
+    if (saved['entryDate'] == _ymd(DateTime.now())) {
+      _serverCustomers = [
+        for (final c in _serverCustomers)
+          '${c['id'] ?? c['cid'] ?? ''}' == id ? _patchCustomerToday(c, server) : c,
+      ];
+    }
+    refreshQueuedEntries();
+    _saveCache();
+  }
+
+  void _showDay(Map<String, dynamic> summaryRes) {
     todaySummary.assignAll(summaryRes);
     final summary = summaryRes['summary'] as Map? ?? {};
     todayLiters.value = _asDouble(summary['totalLiters'], 0.0);
@@ -318,7 +486,7 @@ class DashboardController extends GetxController {
     if (_isUpdatePending) return;
     try {
       final requested = formattedSelectedDate;
-      final summaryRes = await api.getDailySummary(date: requested);
+      final summaryRes = await _freshRead(() => api.getDailySummary(date: requested));
       // Drop a slow response for a day the user already switched away from.
       if (requested != formattedSelectedDate) return;
       _applySummaryData(summaryRes);
@@ -346,7 +514,7 @@ class DashboardController extends GetxController {
   Future<void> loadCustomers() async {
     if (_isUpdatePending) return;
     try {
-      final list = await api.getCustomers();
+      final list = await _freshRead(api.getCustomers);
       list.sort((a, b) {
         final rawNumA = '${a['uniqueNumber'] ?? a['customerNumber'] ?? ''}'.trim();
         final rawNumB = '${b['uniqueNumber'] ?? b['customerNumber'] ?? ''}'.trim();
@@ -355,7 +523,7 @@ class DashboardController extends GetxController {
         if (aNum != bNum) return aNum.compareTo(bNum);
         return '${a['name']}'.compareTo('${b['name']}');
       });
-      customers.assignAll(list);
+      _setCustomers(list);
       _saveCache();
     } catch (exception) {
       error.value = exception.toString();
@@ -427,7 +595,8 @@ class DashboardController extends GetxController {
         price: price,
         mode: mode,
       );
-      // Stored on the phone, so confirm now; the list refreshes once the server has it.
+      // Stored on the phone: show it now; the server copy replaces it once it is in.
+      refreshQueuedEntries();
       unawaited(api.flushOutbox().then((_) {
         // Kept on the phone but the send failed (offline): warn with the not-saved buzz.
         if (api.pendingEntries.value > 0) notSavedBuzz();

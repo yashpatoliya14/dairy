@@ -41,10 +41,28 @@ class _FakeApi extends ApiService {
   @override
   Future<Map<String, dynamic>> getBootstrapData({String? date}) async => {
         'profile': {'dairyName': 'Shree Gokuldham Milk Dairy Farm', 'name': _FakeApi.longName},
-        'settings': {'defaultLiters': 12.5, 'defaultPrice': 72.0},
+        'settings': {
+          'defaultLiters': 12.5,
+          'defaultPrice': 72.0,
+          'plan': {
+            'status': 'active',
+            'tier': 'custom',
+            'customers': 450,
+            'features': {'monthly': true, 'biweekly': true, 'weekly': true, 'daily': false, 'qr': true},
+            'quota': 1800,
+            'used': 1234,
+            'price': 1234.5,
+            'periodMonths': 12,
+            'renewsAt': '2027-11-30T00:00:00.000Z',
+          },
+        },
         'customers': _customers,
         'todaySummary': await getDailySummary(date: date),
       };
+
+  @override
+  Future<Map<String, dynamic>> planQuote(Map<String, dynamic> selection) async =>
+      {'periodPrice': 148140, 'price': 12345, 'periodSavings': 29628, 'quota': 1800};
 
   @override
   Future<Map<String, dynamic>> getDailySummary({String? date, bool showLoader = false}) async => {
@@ -153,6 +171,30 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
       await _settle(tester);
     }
+  });
+
+  testWidgets('Settings > Change plan opens a full plans screen on a 320dp phone', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    Get.put(DashboardController(api));
+    await tester.pumpWidget(GetMaterialApp(home: Dashboard(api: api)));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));
+    await _settle(tester);
+
+    final change = find.text('Change plan');
+    await tester.scrollUntilVisible(change, 300, scrollable: find.byType(Scrollable).first);
+    // The nav bar may cover it at this size; press the button itself.
+    tester.widget<ButtonStyleButton>(
+            find.ancestor(of: change, matching: find.bySubtype<ButtonStyleButton>()))
+        .onPressed!();
+    await _settle(tester);
+
+    expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    expect(find.text('₹148140 for 1 year'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Current plan'), 300,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('Current plan'), findsOneWidget); // the custom card, opened with its options
   });
 
   testWidgets('monthly bill screen fits a 320dp phone at 1.3x text', (tester) async {

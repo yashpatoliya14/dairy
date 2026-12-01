@@ -4,9 +4,9 @@ import 'package:dairy/services/app_language.dart';
 
 void main() {
   group('Milk Re-entry & WhatsApp Tests', () {
-    test('App update service reflects version 1.1.11 and build 73', () {
-      expect(AppUpdateService.currentVersion, '1.1.11');
-      expect(AppUpdateService.currentBuildNumber, 73);
+    test('App update service reflects version 1.1.12 and build 74', () {
+      expect(AppUpdateService.currentVersion, '1.1.12');
+      expect(AppUpdateService.currentBuildNumber, 74);
     });
 
     test('Re-entry accumulation math: adding evening milk onto morning entry', () {

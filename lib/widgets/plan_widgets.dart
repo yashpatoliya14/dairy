@@ -16,6 +16,20 @@ void _openPlans() =>
 
 String _date(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
+/// Bill kinds ('daily', 'weekly', 'biweekly', 'monthly') the plan sends through the WhatsApp
+/// API, in display order. Empty means no API bills (Starter or ended trial).
+List<String> apiBillKinds() {
+  final f = Get.isRegistered<DashboardController>()
+      ? Get.find<DashboardController>().plan['features'] as Map?
+      : null;
+  if (f == null) return const ['daily', 'monthly']; // plan not loaded yet; the server enforces it
+  if (f['monthly'] != true) return const [];
+  return [
+    for (final k in const ['daily', 'weekly', 'biweekly', 'monthly'])
+      if (f[k] == true) k,
+  ];
+}
+
 /// Shows the upgrade dialog and returns true when the plan has no daily messages.
 bool blockIfNoDailyPlan(BuildContext context) {
   if (!Get.isRegistered<DashboardController>() ||
@@ -55,7 +69,8 @@ class PlanDetailsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Obx(() {
         final plan = controller.plan;
-        if (plan.isEmpty) return const SizedBox.shrink();
+        // First start with no saved plan yet: a placeholder of the card, not a gap.
+        if (plan.isEmpty) return const _PlanCardSkeleton();
         final status = '${plan['status']}';
         final features =
             Map<String, dynamic>.from(plan['features'] as Map? ?? {});
@@ -68,6 +83,8 @@ class PlanDetailsCard extends StatelessWidget {
         final yearly = plan['periodMonths'] == 12;
         final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ??
             'Custom';
+        // Expired with a tier = a paid plan that ran out (not the free trial).
+        final hadPlan = plan['tier'] != null;
 
         final (Color tone, Color soft, IconData icon, String title, String pill) =
             switch (status) {
@@ -89,7 +106,7 @@ class PlanDetailsCard extends StatelessWidget {
               Colors.red.shade700,
               const Color(0xfffee2e2),
               LucideIcons.circleAlert,
-              T.t('Free trial ended'),
+              hadPlan ? '${T.t(tier)} ${T.t('Plan')}' : T.t('Free trial ended'),
               T.t('Expired'),
             ),
         };
@@ -106,7 +123,9 @@ class PlanDetailsCard extends StatelessWidget {
           if (status == 'trial' && trialEnds != null)
             '${daysLeft! <= 1 ? T.t('Last day') : '$daysLeft ${T.t('days left')}'}'
                 ' · ${T.t('Free till')} ${_date(trialEnds)}',
-          if (status == 'expired')
+          if (status == 'expired' && hadPlan && renews != null)
+            '${T.t('Plan ended on')} ${_date(renews)}. ${T.t('Renew to start WhatsApp messages again.')}'
+          else if (status == 'expired')
             T.t('WhatsApp messages are paused. Choose a plan to start again.'),
         ];
 
@@ -248,7 +267,9 @@ class PlanDetailsCard extends StatelessWidget {
                             size: 18),
                         label: Text(T.t(status == 'active'
                             ? 'Change plan'
-                            : 'Choose a plan')),
+                            : hadPlan
+                                ? 'Renew plan'
+                                : 'Choose a plan')),
                         style: FilledButton.styleFrom(
                           backgroundColor: _green,
                           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -303,6 +324,82 @@ class _FeatureChip extends StatelessWidget {
                       decoration: on ? null : TextDecoration.lineThrough)),
             ),
           ],
+        ),
+      );
+}
+
+/// Grey bars that gently pulse while plan details load; [lines] are bar widths as a
+/// share of the space (0-1), so they fit any phone.
+class PlanSkeleton extends StatefulWidget {
+  const PlanSkeleton({super.key, required this.lines, this.height = 12});
+
+  final List<double> lines;
+  final double height;
+
+  @override
+  State<PlanSkeleton> createState() => _PlanSkeletonState();
+}
+
+class _PlanSkeletonState extends State<PlanSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: T.t('Loading'),
+        child: FadeTransition(
+          opacity: Tween(begin: 0.45, end: 1.0).animate(_pulse),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final w in widget.lines)
+                FractionallySizedBox(
+                  widthFactor: w,
+                  child: Container(
+                    height: widget.height,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: _line,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _PlanCardSkeleton extends StatelessWidget {
+  const _PlanCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Card(
+        elevation: 0,
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: _line),
+        ),
+        child: const Padding(
+          padding: EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(radius: 20, backgroundColor: Color(0xfff1f5f9)),
+              SizedBox(width: 12),
+              Expanded(child: PlanSkeleton(lines: [0.5, 0.8, 0.35, 0.95, 0.7])),
+            ],
+          ),
         ),
       );
 }

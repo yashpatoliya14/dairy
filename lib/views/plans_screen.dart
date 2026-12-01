@@ -9,6 +9,8 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../widgets/dairy_milk_loader.dart';
+import '../widgets/plan_widgets.dart';
 
 const _green = Color(0xff2d7a55);
 const _ink = Color(0xff1f2937);
@@ -46,24 +48,24 @@ class _PlansScreenState extends State<PlansScreen> {
       ? '${widget.controller.plan['tier']}'
       : null;
 
+  bool _paying = false; // order being created: blocks a second tap
+
   @override
   void initState() {
     super.initState();
     final count = widget.controller.customers.length;
     _customers = TextEditingController(text: '${count > 0 ? count : 100}');
-    // Open on the user's own plan, so "Change plan" starts from what they have.
-    final plan = widget.controller.plan;
-    if (_currentTier != null) {
-      _tier = _currentTier!;
-      _yearly = plan['periodMonths'] == 12;
-      final f = Map<String, dynamic>.from(plan['features'] as Map? ?? {});
-      _weekly = f['weekly'] == true;
-      if (_tier == 'custom') {
-        _biweekly = f['biweekly'] == true;
-        _daily = f['daily'] == true;
-        _qr = f['qr'] == true;
-        if (plan['customers'] != null) _customers.text = '${plan['customers']}';
-      }
+    // Open on the user's own plan, so "Change plan" starts from what they have
+    // and its price (fetched at app start) is on screen at once.
+    final start = widget.controller.currentPlanSelection;
+    _tier = '${start['tier']}';
+    _yearly = start['periodMonths'] == 12;
+    _weekly = start['weekly'] == true;
+    if (_tier == 'custom') {
+      _customers.text = '${start['customers']}';
+      _biweekly = start['biweekly'] == true;
+      _daily = start['daily'] == true;
+      _qr = start['qr'] == true;
     }
     if (!kIsWeb) {
       _razorpay = Razorpay()
@@ -72,6 +74,16 @@ class _PlansScreenState extends State<PlansScreen> {
         ..on(Razorpay.EVENT_EXTERNAL_WALLET, (_) {});
     }
     _refreshQuote();
+    // Warm the prices one tap away, so switching plan or period shows a price at once.
+    for (final s in [
+      for (final t in ['starter', 'standard'])
+        if (t != _tier) {'tier': t, 'periodMonths': _yearly ? 12 : 1, 'weekly': false},
+      {..._selection, 'periodMonths': _yearly ? 1 : 12},
+    ]) {
+      if (_api.cachedPlanQuote(s) == null) {
+        unawaited(_api.planQuote(s).then((_) {}, onError: (_) {}));
+      }
+    }
   }
 
   @override
@@ -133,6 +145,8 @@ class _PlansScreenState extends State<PlansScreen> {
       _snack(T.t('Plan payment works in the Android app. Contact us to upgrade.'));
       return;
     }
+    if (_paying) return;
+    setState(() => _paying = true);
     try {
       final order = await _api.createPlanOrder(_selection);
       _razorpay!.open({
@@ -150,39 +164,52 @@ class _PlansScreenState extends State<PlansScreen> {
     } catch (e) {
       debugPrint('Razorpay open failed: $e');
       _snack(T.t('Could not start payment. Please try again.'));
+    } finally {
+      if (mounted) setState(() => _paying = false);
     }
   }
 
   Future<void> _onSuccess(PaymentSuccessResponse r) async {
+    // One loader from "payment done" until the new plan is on screen; no gap between steps.
+    DairyMilkLoadingService.show(message: 'Activating your plan...');
     try {
-      await _api.verifyPlanPayment(
-        paymentId: r.paymentId ?? '',
-        orderId: r.orderId ?? '',
-        signature: r.signature ?? '',
-      );
-      await widget.controller.loadSettings();
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(LucideIcons.circleCheck, color: _green, size: 40),
-          title: Text(T.t('Plan activated')),
-          content: Text(T.t('Thank you! Your new plan is active now.')),
-          actions: [
-            FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _green),
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(T.t('OK'))),
-          ],
-        ),
-      );
-      if (mounted) Get.back();
-    } catch (e) {
-      debugPrint('Plan verify failed: $e');
-      // Money may have been taken: give the user the id to quote to support.
-      _snack(
-          '${T.t('Payment received but plan not updated yet. Contact us with payment id')} ${r.paymentId}');
+      // The money is already taken; only our confirmation call can fail (bad network).
+      // Retry it; if it still fails, the server's Razorpay webhook turns the plan on.
+      for (var attempt = 1;; attempt++) {
+        try {
+          await _api.verifyPlanPayment(
+            paymentId: r.paymentId ?? '',
+            orderId: r.orderId ?? '',
+            signature: r.signature ?? '',
+          );
+          break;
+        } catch (e) {
+          debugPrint('Plan verify failed (try $attempt): $e');
+          if (attempt >= 3) {
+            if (mounted) {
+              _snack(
+                  '${T.t('Payment received. Your plan will turn on in a few minutes. If not, contact us with payment id')} ${r.paymentId}');
+            }
+            return;
+          }
+          await Future<void>.delayed(Duration(seconds: 2 * attempt));
+        }
+      }
+      try {
+        await widget.controller.loadSettings();
+      } catch (e) {
+        debugPrint('Settings refresh after payment failed: $e');
+      }
+    } finally {
+      DairyMilkLoadingService.hide();
     }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => _ActivatedDialog(plan: widget.controller.plan),
+    );
+    if (mounted) Get.back();
   }
 
   void _onError(PaymentFailureResponse r) {
@@ -196,7 +223,7 @@ class _PlansScreenState extends State<PlansScreen> {
       case Razorpay.TLS_ERROR:
         _snack(T.t('This phone cannot open secure payments. Please update Android or use another phone.'));
       default:
-        _snack(T.t('Payment failed. No money was taken. Please try again.'));
+        _snack(T.t('Payment failed. If money was deducted, it will be refunded automatically.'));
     }
   }
 
@@ -205,8 +232,10 @@ class _PlansScreenState extends State<PlansScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Only trust a quote priced for what is on screen now.
-    final q = mapEquals(_quotedFor, _selection) ? _quote : null;
+    // Only trust a quote priced for what is on screen now (fresh, or cached earlier).
+    final q = mapEquals(_quotedFor, _selection)
+        ? _quote
+        : _api.cachedPlanQuote(_selection);
     return Scaffold(
       backgroundColor: const Color(0xfff8fafc),
       appBar: AppBar(title: Text(T.t('Choose a plan'))),
@@ -336,12 +365,8 @@ class _PlansScreenState extends State<PlansScreen> {
                                   fontSize: 12, color: _muted)),
                           if (loading)
                             const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: _green)),
+                              padding: EdgeInsets.only(top: 6),
+                              child: PlanSkeleton(lines: [0.9, 0.6]),
                             )
                           else ...[
                             Text(
@@ -368,9 +393,15 @@ class _PlansScreenState extends State<PlansScreen> {
                     ),
                     const SizedBox(width: 12),
                     FilledButton.icon(
-                      onPressed: q == null ? null : _pay,
-                      icon: const Icon(LucideIcons.lock, size: 16),
-                      label: Text(T.t('Pay now')),
+                      onPressed: q == null || _paying ? null : _pay,
+                      icon: _paying
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : const Icon(LucideIcons.lock, size: 16),
+                      label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
                       style: FilledButton.styleFrom(
                         backgroundColor: _green,
                         padding: const EdgeInsets.symmetric(
@@ -551,4 +582,68 @@ class _Tag extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Shown once the server has turned the new plan on: what they bought and until when.
+class _ActivatedDialog extends StatelessWidget {
+  const _ActivatedDialog({required this.plan});
+
+  final Map<String, dynamic> plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ?? 'Custom';
+    final renews = DateTime.tryParse('${plan['renewsAt']}')?.toLocal();
+    final quota = (plan['quota'] as num?)?.toInt() ?? 0;
+    const detail = TextStyle(fontSize: 13, color: _muted);
+    return AlertDialog(
+      icon: const CircleAvatar(
+        radius: 30,
+        backgroundColor: Color(0xffe8f5e9),
+        child: Icon(LucideIcons.partyPopper, color: _green, size: 30),
+      ),
+      title: Text(T.t('Plan activated')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(T.t('Thank you! Your new plan is active now.'),
+              textAlign: TextAlign.center, style: const TextStyle(color: _muted)),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xfff0f9f3),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${T.t(tier)} ${T.t('Plan')}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 15, color: _ink)),
+                if (plan['customers'] != null)
+                  Text('${plan['customers']} ${T.t('customers')}', style: detail),
+                if (quota > 0) Text('$quota ${T.t('messages / month')}', style: detail),
+                if (renews != null)
+                  Text('${T.t('Renews on')} ${renews.day}/${renews.month}/${renews.year}',
+                      style: detail),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: _green, padding: const EdgeInsets.symmetric(vertical: 12)),
+            onPressed: () => Navigator.pop(context),
+            child: Text(T.t('Done')),
+          ),
+        ),
+      ],
+    );
+  }
 }

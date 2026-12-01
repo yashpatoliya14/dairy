@@ -1,6 +1,9 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
-import 'package:pdf/pdf.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 
 /// One month of a customer's milk card, ready to render.
@@ -42,179 +45,341 @@ class MilkCardData {
   final List<(String, double)> otherItems;
   final double openingDue;
   final double openingAdvance;
+
+  /// Milk plus other items for the month.
   final double monthBill;
   final double paid;
   final double netDue;
   final double netAdvance;
 }
 
-const _green = PdfColor.fromInt(0xff1b4d36);
-const _greenLight = PdfColor.fromInt(0xffe8f5e9);
-const _line = PdfColor.fromInt(0xffd7e3dc);
-const _muted = PdfColor.fromInt(0xff64748b);
-const _red = PdfColor.fromInt(0xffdc2626);
+// Labels for the printed card. Kept here (not in T) because the card is drawn in the
+// bill's language and must match the WhatsApp templates word for word.
+const _labels = <String, Map<String, String>>{
+  'en': {
+    'title': 'MILK BILL', 'name': 'Name', 'no': 'No.', 'date': 'Date', 'liters': 'Liters',
+    'amount': 'Amount', 'totalLiters': 'Total liters', 'rate': 'Rate / L', 'days': 'Delivery days',
+    'milkAmount': 'Milk amount', 'summary': 'Bill summary', 'milk': 'Milk', 'monthTotal': 'This month total',
+    'prevDue': 'Previous due', 'prevAdv': 'Previous advance', 'paid': 'Paid', 'balance': 'Balance due',
+    'advance': 'Advance for next month', 'settled': 'Fully paid', 'scan': 'Scan & pay',
+    'noDelivery': '- = no delivery', 'signature': 'Signature',
+  },
+  'hi': {
+    'title': 'दूध बिल', 'name': 'नाम', 'no': 'क्र.', 'date': 'तारीख', 'liters': 'लीटर',
+    'amount': 'राशि', 'totalLiters': 'कुल लीटर', 'rate': 'भाव / लीटर', 'days': 'डिलीवरी दिन',
+    'milkAmount': 'दूध की राशि', 'summary': 'बिल सारांश', 'milk': 'दूध', 'monthTotal': 'इस महीने का कुल',
+    'prevDue': 'पिछला बकाया', 'prevAdv': 'पिछला एडवांस', 'paid': 'जमा', 'balance': 'बकाया राशि',
+    'advance': 'अगले महीने के लिए एडवांस', 'settled': 'पूरा भुगतान हो गया', 'scan': 'स्कैन करें और भुगतान करें',
+    'noDelivery': '- = डिलीवरी नहीं', 'signature': 'हस्ताक्षर',
+  },
+  'gu': {
+    'title': 'દૂધ બિલ', 'name': 'નામ', 'no': 'નં.', 'date': 'તારીખ', 'liters': 'લિટર',
+    'amount': 'રકમ', 'totalLiters': 'કુલ લિટર', 'rate': 'ભાવ / લિટર', 'days': 'ડિલિવરી દિવસ',
+    'milkAmount': 'દૂધની રકમ', 'summary': 'બિલ સારાંશ', 'milk': 'દૂધ', 'monthTotal': 'આ મહિનાનો કુલ',
+    'prevDue': 'અગાઉની બાકી', 'prevAdv': 'અગાઉનો એડવાન્સ', 'paid': 'જમા', 'balance': 'બાકી રકમ',
+    'advance': 'આવતા મહિના માટે એડવાન્સ', 'settled': 'સંપૂર્ણ ચૂકવાયું', 'scan': 'સ્કેન કરો અને ચૂકવો',
+    'noDelivery': '- = ડિલિવરી નહીં', 'signature': 'સહી',
+  },
+};
+
+const _green = Color(0xff1b4d36);
+const _greenLight = Color(0xffe8f5e9);
+const _line = Color(0xffd7e3dc);
+const _muted = Color(0xff64748b);
+const _ink = Color(0xff1f2937);
+const _red = Color(0xffdc2626);
 
 String _rs(double v) => '₹${v.toStringAsFixed(2)}';
 String _l(double v) => v == v.roundToDouble() ? v.toStringAsFixed(1) : v.toStringAsFixed(2);
 
-/// Modern take on the paper "dudh nu card": two half-month columns, totals, balance.
-Future<Uint8List> buildMilkCardPdf(
-  MilkCardData d, {
-  required Uint8List regularFont,
-  required Uint8List boldFont,
-}) {
-  final theme = pw.ThemeData.withFont(
-    base: pw.Font.ttf(regularFont.buffer.asByteData()),
-    bold: pw.Font.ttf(boldFont.buffer.asByteData()),
-  );
-  final totalLiters = d.litersByDay.values.fold<double>(0, (s, v) => s + v);
-  final deliveryDays = d.litersByDay.values.where((v) => v > 0).length;
+/// Page size in logical pixels (A5 at 72 dpi); height grows past A5 only when the bill needs it.
+const _pageWidth = 420.0;
+const _pageMinHeight = 595.0;
+const milkCardPageConstraints = BoxConstraints(
+  minWidth: _pageWidth,
+  maxWidth: _pageWidth,
+  minHeight: _pageMinHeight,
+  maxHeight: _pageMinHeight * 3,
+);
 
-  pw.Widget cell(String text, {bool bold = false, PdfColor? color, pw.TextAlign align = pw.TextAlign.center}) =>
-      pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1.6, horizontal: 4),
-        child: pw.Text(text,
-            textAlign: align,
-            style: pw.TextStyle(fontSize: 8.5, fontWeight: bold ? pw.FontWeight.bold : null, color: color)),
-      );
+/// The printed milk card: two half-month columns like the paper card, then the bill summary.
+class MilkCardPage extends StatelessWidget {
+  const MilkCardPage(this.d, {super.key, this.lang = 'en', this.qr});
 
-  pw.Widget half(int from, int to) => pw.Table(
-        border: const pw.TableBorder(
-          horizontalInside: pw.BorderSide(color: _line, width: 0.6),
-          top: pw.BorderSide(color: _line, width: 0.6),
-          bottom: pw.BorderSide(color: _line, width: 0.6),
-        ),
-        columnWidths: const {
-          0: pw.FlexColumnWidth(1),
-          1: pw.FlexColumnWidth(1.4),
-          2: pw.FlexColumnWidth(1.8),
-        },
-        children: [
-          pw.TableRow(
-            decoration: const pw.BoxDecoration(color: _green),
-            children: [
-              cell('Date', bold: true, color: PdfColors.white),
-              cell('Liters', bold: true, color: PdfColors.white),
-              cell('Amount', bold: true, color: PdfColors.white),
-            ],
+  final MilkCardData d;
+  final String lang;
+
+  /// Distributor's payment QR, shown next to the summary when set.
+  final ui.Image? qr;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _labels[lang] ?? _labels['en']!;
+    final totalLiters = d.litersByDay.values.fold<double>(0, (s, v) => s + v);
+    final deliveryDays = d.litersByDay.values.where((v) => v > 0).length;
+
+    Widget cell(String text, {bool bold = false, Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.1, horizontal: 4),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: TextStyle(fontSize: 8.5, fontWeight: bold ? FontWeight.bold : null, color: color)),
+        );
+
+    Widget half(int from, int to) => Table(
+          border: const TableBorder(
+            horizontalInside: BorderSide(color: _line, width: 0.6),
+            top: BorderSide(color: _line, width: 0.6),
+            bottom: BorderSide(color: _line, width: 0.6),
           ),
-          for (var day = from; day <= to; day++)
-            pw.TableRow(
-              decoration: pw.BoxDecoration(color: day.isEven ? const PdfColor.fromInt(0xfff7faf8) : PdfColors.white),
-              children: day > d.daysInMonth
-                  ? [cell(''), cell(''), cell('')]
-                  : [
-                      cell('$day', bold: true),
-                      d.litersByDay[day] == null
-                          ? cell('')
-                          : d.litersByDay[day] == 0
-                              ? cell('-', color: _red)
-                              : cell(_l(d.litersByDay[day]!)),
-                      cell(d.amountByDay[day] == null || d.amountByDay[day] == 0 ? '' : _rs(d.amountByDay[day]!),
-                          color: _muted),
-                    ],
+          columnWidths: const {0: FlexColumnWidth(1), 1: FlexColumnWidth(1.4), 2: FlexColumnWidth(1.8)},
+          children: [
+            TableRow(
+              decoration: const BoxDecoration(color: _green),
+              children: [
+                cell(t['date']!, bold: true, color: Colors.white),
+                cell(t['liters']!, bold: true, color: Colors.white),
+                cell(t['amount']!, bold: true, color: Colors.white),
+              ],
             ),
-        ],
-      );
+            for (var day = from; day <= to; day++)
+              TableRow(
+                decoration: BoxDecoration(color: day.isEven ? const Color(0xfff7faf8) : Colors.white),
+                children: day > d.daysInMonth
+                    ? [cell(''), cell(''), cell('')]
+                    : [
+                        cell('$day', bold: true),
+                        d.litersByDay[day] == null
+                            ? cell('')
+                            : d.litersByDay[day] == 0
+                                ? cell('-', color: _red)
+                                : cell(_l(d.litersByDay[day]!)),
+                        cell(d.amountByDay[day] == null || d.amountByDay[day] == 0 ? '' : _rs(d.amountByDay[day]!),
+                            color: _muted),
+                      ],
+              ),
+          ],
+        );
 
-  pw.Widget stat(String label, String value) => pw.Expanded(
-        child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(vertical: 7),
-          margin: const pw.EdgeInsets.symmetric(horizontal: 3),
-          decoration: pw.BoxDecoration(color: _greenLight, borderRadius: pw.BorderRadius.circular(6)),
-          child: pw.Column(children: [
-            pw.Text(value, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _green)),
-            pw.SizedBox(height: 2),
-            pw.Text(label, style: const pw.TextStyle(fontSize: 7.5, color: _muted)),
+    Widget stat(String label, String value) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(color: _greenLight, borderRadius: BorderRadius.circular(6)),
+            child: Column(children: [
+              Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _green)),
+              const SizedBox(height: 1),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 7.5, color: _muted)),
+            ]),
+          ),
+        );
+
+    Widget row(String label, String value, {Color color = _ink, bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(fontSize: 9, color: color, fontWeight: bold ? FontWeight.bold : null))),
+            Text(value, style: TextStyle(fontSize: 9, color: color, fontWeight: bold ? FontWeight.bold : FontWeight.w500)),
+          ]),
+        );
+
+    final settled = d.netDue <= 0 && d.netAdvance <= 0;
+    final (bandColor, bandLabel, bandValue) = d.netDue > 0
+        ? (_red, t['balance']!, _rs(d.netDue))
+        : d.netAdvance > 0
+            ? (_green, t['advance']!, _rs(d.netAdvance))
+            : (_green, t['settled']!, _rs(0));
+
+    final summary = Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+      decoration: BoxDecoration(border: Border.all(color: _line), borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(t['summary']!.toUpperCase(),
+            style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.bold, color: _muted, letterSpacing: 0.8)),
+        const SizedBox(height: 3),
+        row('${t['milk']} (${_l(totalLiters)} L)', _rs(d.milkAmount)),
+        for (final (name, amount) in d.otherItems) row(name, _rs(amount)),
+        const Divider(color: _line, height: 7, thickness: 0.6),
+        row(t['monthTotal']!, _rs(d.monthBill), bold: true),
+        if (d.openingDue > 0) row('+ ${t['prevDue']}', _rs(d.openingDue), color: _red),
+        if (d.openingAdvance > 0) row('- ${t['prevAdv']}', _rs(d.openingAdvance), color: _green),
+        if (d.paid > 0) row('- ${t['paid']}', _rs(d.paid), color: _green),
+        const SizedBox(height: 5),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: bandColor.withValues(alpha: 0.09),
+            border: Border.all(color: bandColor.withValues(alpha: 0.35)),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Text(bandLabel,
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: bandColor)),
+            ),
+            Text(settled ? '✓' : bandValue,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: bandColor)),
           ]),
         ),
-      );
+      ]),
+    );
 
-  pw.Widget row(String label, String value, {PdfColor? color, bool bold = false, double size = 9.5}) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text(label, style: pw.TextStyle(fontSize: size, color: color, fontWeight: bold ? pw.FontWeight.bold : null)),
-          pw.Text(value, style: pw.TextStyle(fontSize: size, color: color, fontWeight: bold ? pw.FontWeight.bold : null)),
-        ]),
-      );
+    final qrCard = qr == null
+        ? null
+        : Container(
+            width: 118,
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(border: Border.all(color: _line), borderRadius: BorderRadius.circular(8)),
+            child: Column(children: [
+              Text(t['scan']!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: _green)),
+              const SizedBox(height: 4),
+              SizedBox(width: 102, height: 102, child: RawImage(image: qr, fit: BoxFit.contain)),
+              if (d.netDue > 0) ...[
+                const SizedBox(height: 3),
+                Text(_rs(d.netDue), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _red)),
+              ],
+            ]),
+          );
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(18),
+      child: DefaultTextStyle(
+        style: const TextStyle(fontSize: 8.5, color: _ink, height: 1.25),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // Header band
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(color: _green, borderRadius: BorderRadius.circular(8)),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(d.dairyName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white)),
+                      if (d.dairyPhone.isNotEmpty)
+                        Text(d.dairyPhone, style: const TextStyle(fontSize: 8, color: Color(0xffcfe8da))),
+                    ]),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(t['title']!,
+                        style: const TextStyle(
+                            fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 1.2)),
+                    Text(d.monthLabel, style: const TextStyle(fontSize: 10, color: Colors.white)),
+                  ]),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              // Customer
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(border: Border.all(color: _line), borderRadius: BorderRadius.circular(6)),
+                child: Row(children: [
+                  Text('${t['name']}  ', style: const TextStyle(fontSize: 8, color: _muted)),
+                  Expanded(
+                    child: Text(d.customerName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                  if (d.customerNumber.isNotEmpty)
+                    Text('${t['no']} ${d.customerNumber}', style: const TextStyle(fontSize: 9, color: _muted)),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              // Two half-month columns, like the paper card
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: half(1, 16)),
+                const SizedBox(width: 8),
+                Expanded(child: half(17, 31)),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                stat(t['totalLiters']!, '${_l(totalLiters)} L'),
+                stat(t['rate']!, _rs(d.rate)),
+                stat(t['days']!, '$deliveryDays/${d.daysInMonth}'),
+                stat(t['milkAmount']!, _rs(d.milkAmount)),
+              ]),
+              const SizedBox(height: 8),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: summary),
+                if (qrCard != null) ...[const SizedBox(width: 8), qrCard],
+              ]),
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: Text(t['noDelivery']!, style: const TextStyle(fontSize: 7, color: _muted))),
+                Column(children: [
+                  Container(width: 110, height: 0.6, color: _muted),
+                  const SizedBox(height: 2),
+                  Text(t['signature']!, style: const TextStyle(fontSize: 7.5, color: _muted)),
+                ]),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws [child] off screen and returns it as an image. Flutter shapes Gujarati and
+/// Devanagari correctly; the pdf package does not, so the card is drawn here and embedded.
+Future<ui.Image> _renderOffscreen(Widget child, {required double pixelRatio}) async {
+  final boundary = RenderRepaintBoundary();
+  final renderView = RenderView(
+    view: WidgetsBinding.instance.platformDispatcher.views.first,
+    child: boundary,
+    configuration: const ViewConfiguration(logicalConstraints: milkCardPageConstraints),
+  );
+  final pipeline = PipelineOwner()..rootNode = renderView;
+  renderView.prepareInitialFrame();
+  final buildOwner = BuildOwner(focusManager: FocusManager());
+  final root = RenderObjectToWidgetAdapter<RenderBox>(
+    container: boundary,
+    child: MediaQuery(
+      data: const MediaQueryData(size: Size(_pageWidth, _pageMinHeight)),
+      child: Directionality(textDirection: TextDirection.ltr, child: child),
+    ),
+  ).attachToRenderTree(buildOwner);
+  buildOwner
+    ..buildScope(root)
+    ..finalizeTree();
+  pipeline
+    ..flushLayout()
+    ..flushCompositingBits()
+    ..flushPaint();
+  try {
+    return await boundary.toImage(pixelRatio: pixelRatio);
+  } finally {
+    // Unmount the widget tree so its elements and render objects are released.
+    RenderObjectToWidgetAdapter<RenderBox>(container: boundary).attachToRenderTree(buildOwner, root);
+    buildOwner.finalizeTree();
+    pipeline.rootNode = null;
+  }
+}
+
+/// One-page PDF of the milk card in [lang] ('en', 'hi', 'gu'), with the payment [qr] when given.
+Future<Uint8List> buildMilkCardPdf(MilkCardData d, {String lang = 'en', ui.Image? qr}) async {
+  const scale = 3.0; // ~216 dpi: sharp when zoomed on a phone, still a small file
+  final image = await _renderOffscreen(MilkCardPage(d, lang: lang, qr: qr), pixelRatio: scale);
+  final png = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  final width = PdfPageFormat.a5.width;
+  final height = width * image.height / image.width;
+  image.dispose();
 
   final doc = pw.Document(title: '${d.customerName} - ${d.monthLabel}', author: d.dairyName);
   doc.addPage(pw.Page(
-    pageFormat: PdfPageFormat.a5,
-    margin: const pw.EdgeInsets.all(18),
-    theme: theme,
-    build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      // Header band
-      pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: pw.BoxDecoration(color: _green, borderRadius: pw.BorderRadius.circular(8)),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(d.dairyName, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
-            if (d.dairyPhone.isNotEmpty)
-              pw.Text(d.dairyPhone, style: const pw.TextStyle(fontSize: 8, color: PdfColor.fromInt(0xffcfe8da))),
-          ]),
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-            pw.Text('MILK CARD', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white, letterSpacing: 1.5)),
-            pw.Text(d.monthLabel, style: const pw.TextStyle(fontSize: 10, color: PdfColors.white)),
-          ]),
-        ]),
-      ),
-      pw.SizedBox(height: 8),
-      // Customer
-      pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: _line), borderRadius: pw.BorderRadius.circular(6)),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.RichText(text: pw.TextSpan(children: [
-            const pw.TextSpan(text: 'Name  ', style: pw.TextStyle(fontSize: 8, color: _muted)),
-            pw.TextSpan(text: d.customerName, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          ])),
-          if (d.customerNumber.isNotEmpty)
-            pw.Text('No. ${d.customerNumber}', style: const pw.TextStyle(fontSize: 9, color: _muted)),
-        ]),
-      ),
-      pw.SizedBox(height: 8),
-      // Two half-month columns, like the paper card
-      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(child: half(1, 16)),
-        pw.SizedBox(width: 8),
-        pw.Expanded(child: half(17, 31)),
-      ]),
-      pw.SizedBox(height: 8),
-      pw.Row(children: [
-        stat('Total Liters', '${_l(totalLiters)} L'),
-        stat('Rate / L', _rs(d.rate)),
-        stat('Delivery Days', '$deliveryDays/${d.daysInMonth}'),
-        stat('Milk Amount', _rs(d.milkAmount)),
-      ]),
-      pw.SizedBox(height: 8),
-      // Balance
-      pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: _line), borderRadius: pw.BorderRadius.circular(6)),
-        child: pw.Column(children: [
-          for (final (name, amount) in d.otherItems) row(name, _rs(amount), color: _muted),
-          if (d.openingDue > 0) row('Previous due', _rs(d.openingDue), color: _red),
-          if (d.openingAdvance > 0) row('Previous advance', '- ${_rs(d.openingAdvance)}', color: _green),
-          row('This month bill', _rs(d.monthBill)),
-          row('Paid (Jama)', '- ${_rs(d.paid)}', color: _green),
-          pw.Divider(color: _line, height: 8),
-          d.netAdvance > 0
-              ? row('Advance (next month)', _rs(d.netAdvance), color: _green, bold: true, size: 12)
-              : row('Balance (Baki)', _rs(d.netDue), color: d.netDue > 0 ? _red : _green, bold: true, size: 12),
-        ]),
-      ),
-      pw.Spacer(),
-      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-        pw.Text('- = no delivery', style: const pw.TextStyle(fontSize: 7, color: _muted)),
-        pw.Column(children: [
-          pw.Container(width: 110, height: 0.6, color: _muted),
-          pw.SizedBox(height: 2),
-          pw.Text('Signature', style: const pw.TextStyle(fontSize: 7.5, color: _muted)),
-        ]),
-      ]),
-    ]),
+    pageFormat: PdfPageFormat(width, height, marginAll: 0),
+    build: (_) => pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.fill),
   ));
   return doc.save();
 }

@@ -1,4 +1,5 @@
-// ignore_for_file: prefer_interpolation_to_compose_strings
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -8,10 +9,220 @@ import 'package:url_launcher/url_launcher.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/milk_card_pdf.dart';
+import '../services/milk_card_share.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
 
-enum BillType { daily, monthly }
+enum BillType { daily, weekly, biweekly, monthly }
+
+double _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+double _money(double v) => (v * 100).roundToDouble() / 100;
+DateTime? _dayOf(Object? v) {
+  final d = DateTime.tryParse('$v');
+  return d == null ? null : DateTime(d.year, d.month, d.day);
+}
+
+/// Liters as the WhatsApp templates print them: "2.5", "30", "61.25".
+String billQty(double v) {
+  final r = (v * 100).round() / 100;
+  return r == r.truncateToDouble() ? '${r.toInt()}' : '$r';
+}
+
+String billDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+
+/// Bill numbers for one period, from the server's milk entries and ledger summary.
+class BillFigures {
+  const BillFigures({
+    required this.from,
+    required this.to,
+    required this.liters,
+    required this.milkAmount,
+    required this.otherAmount,
+    required this.rate,
+    required this.days,
+    required this.hasEntries,
+    required this.previousDue,
+    required this.advance,
+    required this.paid,
+    required this.totalDue,
+    required this.advanceLeft,
+    required this.matchesLedger,
+  });
+
+  final DateTime from;
+  final DateTime to;
+  final double liters;
+  final double milkAmount;
+  final double otherAmount;
+  final double rate;
+  final int days;
+  final bool hasEntries;
+
+  /// Ledger for the summary's month: opening due/advance, this month's payment, closing balance.
+  final double previousDue;
+  final double advance;
+  final double paid;
+  final double totalDue;
+  final double advanceLeft;
+
+  /// False when the entries and the ledger disagree (stale data); nothing is sent then.
+  final bool matchesLedger;
+
+  double get amount => _money(milkAmount + otherAmount);
+}
+
+/// [day] is today for daily/weekly/bi-weekly bills and any day of the month for monthly.
+/// [entries] are that month's milk entries and [summary] its bill summary.
+BillFigures billFigures(BillType type, DateTime day, List<Map> entries, Map summary) {
+  final lastDay = DateTime(day.year, day.month + 1, 0).day;
+  final (fromDay, toDay) = switch (type) {
+    BillType.daily => (day.day, day.day),
+    BillType.weekly => (math.max(1, day.day - 6), day.day),
+    BillType.biweekly => (math.max(1, day.day - 14), day.day),
+    BillType.monthly => (1, lastDay),
+  };
+  bool inMonth(DateTime? d) => d != null && d.year == day.year && d.month == day.month;
+  bool inRange(DateTime? d) => inMonth(d) && d!.day >= fromDay && d.day <= toDay;
+
+  var liters = 0.0, milk = 0.0, monthMilk = 0.0, days = 0, any = false;
+  final prices = <double>{};
+  for (final e in entries) {
+    final d = _dayOf(e['entryDate']);
+    final l = _num(e['liters']);
+    final total = e['total'] != null ? _num(e['total']) : _money(l * _num(e['price']));
+    if (inMonth(d)) monthMilk += total;
+    if (!inRange(d)) continue;
+    any = true;
+    liters += l;
+    milk += total;
+    if (l > 0) {
+      days++;
+      prices.add(_num(e['price']));
+    }
+  }
+  var other = 0.0, monthOther = 0.0;
+  for (final i in (summary['otherItems'] as List? ?? const []).whereType<Map>()) {
+    final d = _dayOf(i['entryDate']);
+    if (inMonth(d)) monthOther += _num(i['amount']);
+    if (inRange(d)) {
+      any = true;
+      other += _num(i['amount']);
+    }
+  }
+  liters = _money(liters);
+  milk = _money(milk);
+
+  final previousDue = _num(summary['grossPastDue']);
+  final advance = _num(summary['grossPastAdvance']);
+  final paid = _num(summary['thisMonthPaid']);
+  final monthBill = _money(monthMilk + monthOther);
+  // The ledger rolls opening balance + this month - payment into exactly one of due/advance.
+  final closing = _money(previousDue - advance + monthBill - paid);
+  final totalDue = _num(summary['netBalanceDue']);
+  final advanceLeft = _num(summary['netAdvance']);
+  final matches = (monthBill - _num(summary['thisMonthBill'])).abs() < 0.01 &&
+      (closing - (totalDue - advanceLeft)).abs() < 0.01;
+
+  return BillFigures(
+    from: DateTime(day.year, day.month, fromDay),
+    to: DateTime(day.year, day.month, toDay),
+    liters: liters,
+    milkAmount: milk,
+    otherAmount: _money(other),
+    // One price all period -> that price; mixed prices -> the true average.
+    rate: prices.length == 1
+        ? prices.first
+        : liters > 0
+            ? _money(milk / liters)
+            : _num(summary['defaultPrice']),
+    days: days,
+    hasEntries: any,
+    previousDue: previousDue,
+    advance: advance,
+    paid: paid,
+    totalDue: totalDue,
+    advanceLeft: advanceLeft,
+    matchesLedger: matches,
+  );
+}
+
+// Message text per language. Mirrors the approved milk_* WhatsApp templates line for line,
+// so "Open in WhatsApp" and the preview say exactly what the API sends.
+const _words = <String, Map<String, String>>{
+  'en': {
+    'daily': 'Daily Milk Bill', 'weekly': 'Weekly Milk Bill', 'biweekly': 'Bi-Weekly Milk Bill',
+    'monthly': 'Monthly Milk Bill', 'hello': 'Hello', 'date': 'Date', 'milk': 'Milk', 'rate': 'Rate',
+    'perL': 'per litre', 'amount': 'Amount', 'dairy': 'Dairy', 'distributor': 'Distributor',
+    'period': 'Period', 'to': 'to', 'customer': 'Customer', 'month': 'Month', 'totalMilk': 'Total Milk',
+    'slashL': '/L', 'prevDue': 'Previous Due', 'totalDue': 'Total Due', 'l': 'L', 'milkWord': 'milk',
+    'due': 'Total due', 'thanks': 'For any queries, please contact us. Thank you! 🙏',
+  },
+  'hi': {
+    'daily': 'दैनिक दूध बिल', 'weekly': 'साप्ताहिक दूध बिल', 'biweekly': 'पाक्षिक दूध बिल',
+    'monthly': 'मासिक दूध बिल', 'hello': 'नमस्ते', 'date': 'तारीख', 'milk': 'दूध', 'rate': 'भाव',
+    'perL': 'प्रति लीटर', 'amount': 'राशि', 'dairy': 'डेयरी', 'distributor': 'वितरक',
+    'period': 'अवधि', 'to': 'से', 'customer': 'ग्राहक', 'month': 'महीना', 'totalMilk': 'कुल दूध',
+    'slashL': '/लीटर', 'prevDue': 'पिछला बकाया', 'totalDue': 'कुल बकाया', 'l': 'लीटर', 'milkWord': 'दूध',
+    'due': 'कुल बकाया', 'thanks': 'किसी भी जानकारी या सहायता के लिए कृपया हमसे संपर्क करें। धन्यवाद! 🙏',
+  },
+  'gu': {
+    'daily': 'દૈનિક દૂધ બિલ', 'weekly': 'સાપ્તાહિક દૂધ બિલ', 'biweekly': 'પખવાડિક દૂધ બિલ',
+    'monthly': 'માસિક દૂધ બિલ', 'hello': 'નમસ્તે', 'date': 'તારીખ', 'milk': 'દૂધ', 'rate': 'ભાવ',
+    'perL': 'પ્રતિ લિટર', 'amount': 'રકમ', 'dairy': 'ડેરી', 'distributor': 'વિતરક',
+    'period': 'સમયગાળો', 'to': 'થી', 'customer': 'ગ્રાહક', 'month': 'મહિનો', 'totalMilk': 'કુલ દૂધ',
+    'slashL': '/લિટર', 'prevDue': 'અગાઉની બાકી', 'totalDue': 'કુલ બાકી', 'l': 'લિટર', 'milkWord': 'દૂધ',
+    'due': 'કુલ બાકી', 'thanks': 'કોઈ પ્રશ્ન હોય તો અમારો સંપર્ક કરો. આભાર! 🙏',
+  },
+};
+
+/// The bill message in [lang], as the matching WhatsApp template renders it.
+String billMessage(
+  BillType type,
+  BillFigures f, {
+  required String lang,
+  required String customer,
+  required String monthLabel,
+  required String dairy,
+  required String owner,
+  required String phone,
+}) {
+  final w = _words[lang] ?? _words['en']!;
+  final qty = '${billQty(f.liters)} ${w['l']}';
+  String rs(double v) => '₹${v.toStringAsFixed(2)}';
+  final footer = '🏪 ${w['dairy']}: $dairy\n'
+      '🚚 ${w['distributor']}: $owner${phone.isEmpty ? '' : ' ($phone)'}\n\n'
+      '${w['thanks']}';
+  switch (type) {
+    case BillType.daily:
+      return '*${w['daily']}*\n${w['hello']} $customer,\n📅 ${w['date']}: ${billDate(f.from)}\n\n'
+          '🥛 ${w['milk']}: $qty\n💰 ${w['rate']}: ${rs(f.rate)} ${w['perL']}\n🧾 ${w['amount']}: ${rs(f.amount)}\n\n'
+          '$footer';
+    case BillType.weekly:
+    case BillType.biweekly:
+      final summary = lang == 'en'
+          ? '$qty ${w['milkWord']} · ${w['amount']} ${rs(f.amount)} · ${w['due']} ${rs(f.totalDue)}'
+          : '${w['milkWord']} $qty · ${w['amount']} ${rs(f.amount)} · ${w['due']} ${rs(f.totalDue)}';
+      return '*${w[type.name]}*\n${w['hello']} $customer,\n'
+          '📆 ${w['period']}: ${billDate(f.from)} ${w['to']} ${billDate(f.to)}\n\n🥛 $summary\n\n$footer';
+    case BillType.monthly:
+      return '*${w['monthly']}*\n👤 ${w['customer']}: $customer\n🗓️ ${w['month']}: $monthLabel\n\n'
+          '🥛 ${w['totalMilk']}: $qty\n💰 ${w['rate']}: ${rs(f.rate)}${w['slashL']}\n'
+          '🧾 ${w['amount']}: ${rs(f.amount)}\n📌 ${w['prevDue']}: ${rs(f.previousDue - f.advance)}\n'
+          '✅ ${w['totalDue']}: ${rs(f.totalDue)}\n\n$footer';
+  }
+}
+
+const _wa = Color(0xff075e54);
+const _waLight = Color(0xff25D366);
+const _ink = Color(0xff1f2937);
+const _muted = Color(0xff64748b);
+const _line = Color(0xffe2e8f0);
+const _monthNames = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 class SendWhatsAppBillSheet extends StatefulWidget {
   const SendWhatsAppBillSheet({
@@ -19,44 +230,25 @@ class SendWhatsAppBillSheet extends StatefulWidget {
     required this.api,
     required this.customer,
     this.initialBillType = BillType.daily,
-    this.initialMonthName,
-    this.initialTotalDays,
-    this.initialMonthlyLiters,
-    this.initialRate,
-    this.initialMonthlyAmount,
-    this.initialPaidAmount,
-    this.initialPreviousDue,
-    this.initialMonthToDateBill,
-    this.initialAdvanceCredit,
+    this.year,
+    this.month,
   });
 
   final ApiService api;
   final Map<String, dynamic> customer;
   final BillType initialBillType;
-  final String? initialMonthName;
-  final int? initialTotalDays;
-  final double? initialMonthlyLiters;
-  final double? initialRate;
-  final double? initialMonthlyAmount;
-  final double? initialPaidAmount;
-  final double? initialPreviousDue;
-  final double? initialMonthToDateBill;
-  final double? initialAdvanceCredit;
+
+  /// Month of the monthly bill; the current month when null.
+  final int? year;
+  final int? month;
 
   static Future<void> show(
     BuildContext context, {
     required ApiService api,
     required Map<String, dynamic> customer,
     BillType initialBillType = BillType.daily,
-    String? initialMonthName,
-    int? initialTotalDays,
-    double? initialMonthlyLiters,
-    double? initialRate,
-    double? initialMonthlyAmount,
-    double? initialPaidAmount,
-    double? initialPreviousDue,
-    double? initialMonthToDateBill,
-    double? initialAdvanceCredit,
+    int? year,
+    int? month,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -66,15 +258,8 @@ class SendWhatsAppBillSheet extends StatefulWidget {
         api: api,
         customer: customer,
         initialBillType: initialBillType,
-        initialMonthName: initialMonthName,
-        initialTotalDays: initialTotalDays,
-        initialMonthlyLiters: initialMonthlyLiters,
-        initialRate: initialRate,
-        initialMonthlyAmount: initialMonthlyAmount,
-        initialPaidAmount: initialPaidAmount,
-        initialPreviousDue: initialPreviousDue,
-        initialMonthToDateBill: initialMonthToDateBill,
-        initialAdvanceCredit: initialAdvanceCredit,
+        year: year,
+        month: month,
       ),
     );
   }
@@ -84,1141 +269,609 @@ class SendWhatsAppBillSheet extends StatefulWidget {
 }
 
 class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
-  BillType _billType = BillType.daily;
+  late final List<String> _apiKinds = apiBillKinds();
+  late final List<BillType> _types = _apiKinds.isEmpty
+      ? const [BillType.monthly]
+      : [for (final k in _apiKinds) BillType.values.byName(k)];
+  bool get _apiAllowed => _apiKinds.isNotEmpty;
 
-  // Controllers
-  late final TextEditingController _phoneController;
-  late final TextEditingController _dailyLitersController;
-  late final TextEditingController _rateController;
-  late final TextEditingController _monthToDateBillController;
-  late final TextEditingController _pastOverdueController;
+  late BillType _type =
+      _types.contains(widget.initialBillType) ? widget.initialBillType : _types.first;
 
-  // Monthly mode controllers
-  late final TextEditingController _monthNameController;
-  late final TextEditingController _totalDaysController;
-  late final TextEditingController _monthlyLitersController;
-  late final TextEditingController _monthlyAmountController;
-  late final TextEditingController _paidAmountController;
-  late final TextEditingController _advanceCreditController;
+  final _today = DateTime.now();
+  late final DateTime _billMonth = DateTime(widget.year ?? _today.year, widget.month ?? _today.month);
+  bool get _monthIsCurrent => _billMonth.year == _today.year && _billMonth.month == _today.month;
 
-  final DateTime _selectedDate = DateTime.now();
-
+  bool _loading = true;
   bool _sending = false;
-  String? _errorMessage;
-  String? _successMessage;
+  bool _sendingPdf = false;
+  String? _loadError;
+  String? _error;
+  String? _success;
+
+  // Current month (daily, weekly, bi-weekly) and the bill month (monthly); the same when equal.
+  Map<String, dynamic> _curSummary = {};
+  List<Map> _curEntries = [];
+  Map<String, dynamic> _monthSummary = {};
+  List<Map> _monthEntries = [];
+  Map<String, dynamic> _profile = {};
+
+  String get _lang =>
+      Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : 'en';
+  String get _customerId => '${widget.customer['id'] ?? widget.customer['cid'] ?? ''}'.trim();
+  String get _customerName => '${widget.customer['name'] ?? widget.customer['fullName'] ?? ''}'.trim();
+  String get _customerNumber => '${widget.customer['uniqueNumber'] ?? widget.customer['customerNumber'] ?? ''}';
+  String get _monthLabel => '${T.t(_monthNames[_billMonth.month - 1])} ${_billMonth.year}';
+
+  String get _phone {
+    final d = '${widget.customer['phoneNumber'] ?? widget.customer['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    return d.length == 10 ? '91$d' : d;
+  }
+
+  bool get _hasValidPhone => RegExp(r'^91[6-9]\d{9}$').hasMatch(_phone) ||
+      (!_phone.startsWith('91') && _phone.length >= 11 && _phone.length <= 15);
+
+  String get _dairyName {
+    final p = '${_profile['dairyName'] ?? ''}'.trim();
+    if (p.isNotEmpty) return p;
+    return Get.isRegistered<DashboardController>() ? Get.find<DashboardController>().dairyName.value.trim() : '';
+  }
+
+  String get _ownerName {
+    final p = '${_profile['name'] ?? ''}'.trim();
+    if (p.isNotEmpty) return p;
+    return Get.isRegistered<DashboardController>() ? Get.find<DashboardController>().ownerName.value.trim() : '';
+  }
+
+  String get _ownerPhone => '${_profile['phoneNumber'] ?? ''}'.trim();
+
+  BillFigures get _figures => _type == BillType.monthly
+      ? billFigures(_type, _billMonth, _monthEntries, _monthSummary)
+      : billFigures(_type, _today, _curEntries, _curSummary);
 
   @override
   void initState() {
     super.initState();
-    _billType = widget.initialBillType;
-
-    final customer = widget.customer;
-    final rawPhone =
-        '${customer['phoneNumber'] ?? customer['phone'] ?? ''}'.trim();
-    final digits = rawPhone.replaceAll(RegExp(r'\D'), '');
-    final cleanPhone = digits.length == 10 ? '91$digits' : digits;
-
-    // Values are display-only now, so prefer today's recorded entry over the customer default.
-    final defaultLiters = _asDouble(
-        customer['todayLiters'] ?? customer['defaultLiters'] ?? customer['liters'], 1.0);
-    final defaultPrice = _asDouble(
-        customer['todayPrice'] ?? customer['defaultPrice'] ?? customer['price'], 60.0);
-    final effectiveRate = widget.initialRate ?? defaultPrice;
-
-    _phoneController = TextEditingController(text: cleanPhone);
-    _dailyLitersController = TextEditingController(
-      text: defaultLiters.toStringAsFixed(2),
-    );
-    _rateController = TextEditingController(
-      text: effectiveRate.toStringAsFixed(2),
-    );
-
-    final initialTodayAmt = defaultLiters * effectiveRate;
-    final seedMtd = widget.initialMonthToDateBill ??
-        (customer['thisMonthBill'] != null
-            ? double.tryParse('${customer['thisMonthBill']}')
-            : null) ??
-        initialTodayAmt;
-    _monthToDateBillController = TextEditingController(
-      text: seedMtd.toStringAsFixed(2),
-    );
-
-    final seedPastDue = widget.initialPreviousDue ??
-        (customer['pastMonthsDue'] != null || customer['grossPastDue'] != null
-            ? double.tryParse('${customer['pastMonthsDue'] ?? customer['grossPastDue']}')
-            : null) ??
-        0.0;
-    _pastOverdueController = TextEditingController(
-      text: seedPastDue.toStringAsFixed(2),
-    );
-
-    // Monthly defaults (strictly calculated based on actual entries; if 0 entries, bill is ₹0.00)
-    final now = DateTime.now();
-    const monthNames = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    _monthNameController = TextEditingController(
-      text: widget.initialMonthName ?? '${monthNames[now.month - 1]} ${now.year}',
-    );
-    _totalDaysController = TextEditingController(
-      text: widget.initialTotalDays != null
-          ? '${widget.initialTotalDays}'
-          : (customer['activeDays'] != null ? '${customer['activeDays']}' : '0'),
-    );
-    _monthlyLitersController = TextEditingController(
-      text: widget.initialMonthlyLiters != null
-          ? widget.initialMonthlyLiters!.toStringAsFixed(2)
-          : (customer['totalLiters'] != null
-              ? _asDouble(customer['totalLiters'], 0.0).toStringAsFixed(2)
-              : '0.00'),
-    );
-    final initialMonthAmt = widget.initialMonthlyAmount ??
-        (customer['thisMonthBill'] != null
-            ? double.tryParse('${customer['thisMonthBill']}')
-            : null) ??
-        (widget.initialMonthlyLiters != null && widget.initialRate != null
-            ? double.parse((widget.initialMonthlyLiters! * widget.initialRate!)
-                .toStringAsFixed(2))
-            : 0.0);
-    _monthlyAmountController = TextEditingController(
-      text: initialMonthAmt.toStringAsFixed(2),
-    );
-    final seedPaid = widget.initialPaidAmount ??
-        (customer['thisMonthPaid'] != null
-            ? double.tryParse('${customer['thisMonthPaid']}')
-            : null) ??
-        0.0;
-    _paidAmountController = TextEditingController(
-      text: seedPaid > 0 ? seedPaid.toStringAsFixed(2) : '0.00',
-    );
-    final seedAdvance = widget.initialAdvanceCredit ??
-        (customer['advanceApplied'] != null || customer['grossPastAdvance'] != null || customer['netAdvance'] != null
-            ? double.tryParse('${customer['advanceApplied'] ?? customer['grossPastAdvance'] ?? customer['netAdvance']}')
-            : null) ??
-        0.0;
-    _advanceCreditController = TextEditingController(
-      text: seedAdvance.toStringAsFixed(2),
-    );
-
-    _loadCustomerBalanceAndEntries();
+    _load();
   }
 
-  Future<void> _loadCustomerBalanceAndEntries() async {
-    final customerId =
-        '${widget.customer['id'] ?? widget.customer['cid'] ?? ''}'.trim();
-    if (customerId.isEmpty) return;
-    final now = DateTime.now();
-
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    List<Map> entriesOf(Map<String, dynamic> m) => (m['entries'] as List? ?? const []).whereType<Map>().toList();
     try {
-      // 1. Fetch exact customer ledger summary from backend
-      final summary = await widget.api.getCustomerBillSummary(
-        customerId: customerId,
-        year: now.year,
-        month: now.month,
-      );
-
-      if (mounted && summary.isNotEmpty) {
-        final mtd = double.tryParse('${summary['thisMonthBill']}');
-        final past = double.tryParse('${summary['pastMonthsDue'] ?? summary['grossPastDue']}');
-        final adv = double.tryParse('${summary['advanceApplied'] ?? summary['grossPastAdvance'] ?? summary['netAdvance']}');
-        final paid = double.tryParse('${summary['thisMonthPaid']}');
-        final totLiters = double.tryParse('${summary['totalLiters']}');
-        final days = summary['activeDays'] ?? summary['deliveryDays'];
-
-        setState(() {
-          if (mtd != null && mtd > 0) {
-            _monthToDateBillController.text = mtd.toStringAsFixed(2);
-            _monthlyAmountController.text = mtd.toStringAsFixed(2);
-          }
-          if (past != null) {
-            _pastOverdueController.text = past.toStringAsFixed(2);
-          }
-          if (adv != null) {
-            _advanceCreditController.text = adv.toStringAsFixed(2);
-          }
-          if (paid != null) {
-            _paidAmountController.text = paid.toStringAsFixed(2);
-          }
-          if (totLiters != null && totLiters > 0) {
-            _monthlyLitersController.text = totLiters.toStringAsFixed(2);
-          }
-          if (days != null && '$days' != '0') {
-            _totalDaysController.text = '$days';
-          }
-        });
-      }
-    } catch (_) {}
-
-    // 2. Fetch monthly entries if monthly amount was not directly provided
-    if (widget.initialMonthlyAmount == null) {
-      await _loadMonthlyEntriesForBill();
-    }
-  }
-
-  Future<void> _loadMonthlyEntriesForBill() async {
-    final customerId =
-        '${widget.customer['id'] ?? widget.customer['cid'] ?? ''}'.trim();
-    if (customerId.isEmpty) return;
-    final now = DateTime.now();
-    try {
-      final monthData = await widget.api.getMilkEntriesForMonth(
-        customerId,
-        year: now.year,
-        month: now.month,
-      );
-      final entriesList = monthData['entries'] as List? ?? [];
-      if (entriesList.isEmpty) {
-        return;
-      }
-      double totalLiters = 0.0;
-      double totalAmount = 0.0;
-      final activeDaysSet = <String>{};
-      final defaultPrice = _asDouble(
-          widget.customer['defaultPrice'] ?? widget.customer['price'], 60.0);
-      final today = now.toIso8601String().substring(0, 10);
-      Map? todayEntry;
-      for (final e in entriesList) {
-        if (e is Map) {
-          final l = _asDouble(e['liters'], 0.0);
-          totalLiters += l;
-          if ('${e['entryDate']}'.startsWith(today)) todayEntry = e;
-          final total = _asDouble(e['total'], -1.0);
-          if (total >= 0) {
-            totalAmount += total;
-          } else {
-            final p = _asDouble(e['price'], defaultPrice);
-            totalAmount += double.parse((l * p).toStringAsFixed(2));
-          }
-          if (e['entryDate'] != null) {
-            activeDaysSet.add('${e['entryDate']}');
-          }
-        }
-      }
-      if (mounted) {
-        setState(() {
-          if (todayEntry != null) {
-            _dailyLitersController.text =
-                _asDouble(todayEntry['liters'], 0.0).toStringAsFixed(2);
-            _rateController.text =
-                _asDouble(todayEntry['price'], defaultPrice).toStringAsFixed(2);
-          }
-          _totalDaysController.text = '${activeDaysSet.length}';
-          _monthlyLitersController.text = totalLiters.toStringAsFixed(2);
-          if (double.tryParse(_monthlyAmountController.text) == 0.0 || _monthlyAmountController.text.isEmpty) {
-            _monthlyAmountController.text = totalAmount.toStringAsFixed(2);
-          }
-          if (double.tryParse(_monthToDateBillController.text) == 0.0 || _monthToDateBillController.text.isEmpty) {
-            _monthToDateBillController.text = totalAmount.toStringAsFixed(2);
-          }
-        });
-      }
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    _dailyLitersController.dispose();
-    _rateController.dispose();
-    _monthToDateBillController.dispose();
-    _pastOverdueController.dispose();
-    _monthNameController.dispose();
-    _totalDaysController.dispose();
-    _monthlyLitersController.dispose();
-    _monthlyAmountController.dispose();
-    _paidAmountController.dispose();
-    _advanceCreditController.dispose();
-    super.dispose();
-  }
-
-  double _asDouble(dynamic value, double fallback) {
-    if (value is num) return value.toDouble();
-    return double.tryParse('$value') ?? fallback;
-  }
-
-  String get _customerName {
-    final c = widget.customer;
-    return '${c['name'] ?? c['fullName'] ?? 'Customer'}'.trim();
-  }
-
-  String get _customerUniqueNumber {
-    final c = widget.customer;
-    return '${c['uniqueNumber'] ?? c['customerNumber'] ?? '—'}';
-  }
-
-  String get _displayPhone {
-    final d = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    if (d.length == 12 && d.startsWith('91')) {
-      return '+91 ${d.substring(2, 7)} ${d.substring(7)}';
-    }
-    return '+$d';
-  }
-
-  bool get _hasValidPhone {
-    final clean = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    if (clean.isEmpty) return false;
-    if (clean.startsWith('91') && clean.length >= 12) {
-      final after91 = clean.substring(2);
-      return after91.length == 10 && RegExp(r'^[6-9]\d{9}$').hasMatch(after91);
-    }
-    if (clean.length == 10) {
-      return RegExp(r'^[6-9]\d{9}$').hasMatch(clean);
-    }
-    if (clean.length == 11 && RegExp(r'^[6-9]').hasMatch(clean)) {
-      return false;
-    }
-    return clean.length >= 10 && clean.length <= 15;
-  }
-
-  String _formatDate(DateTime d) {
-    const monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${d.day.toString().padLeft(2, '0')} ${monthNames[d.month - 1]} ${d.year}';
-  }
-
-  String _getDistributorName() {
-    final dashboardCtrl = Get.isRegistered<DashboardController>()
-        ? Get.find<DashboardController>()
-        : null;
-    final dairy = dashboardCtrl?.dairyName.value.trim() ?? '';
-    final owner = dashboardCtrl?.ownerName.value.trim() ?? '';
-    if (dairy.isNotEmpty) return dairy;
-    if (owner.isNotEmpty) return owner;
-    return 'Dairy Owner';
-  }
-
-  String _getDistributorPhone() {
-    return '+91 9104152524';
-  }
-
-  String _buildFormattedMessage() {
-    final name = _customerName;
-    final rate = double.tryParse(_rateController.text) ?? 0.0;
-    final distributorName = _getDistributorName();
-    final distributorPhone = _getDistributorPhone();
-
-    if (_billType == BillType.daily) {
-      final liters = double.tryParse(_dailyLitersController.text) ?? 0.0;
-      final todayAmount = liters * rate;
-      final monthToDate = double.tryParse(_monthToDateBillController.text) ?? todayAmount;
-      final pastOverdue = double.tryParse(_pastOverdueController.text) ?? 0.0;
-      final totalPayable = monthToDate + pastOverdue;
-      final dateStr = _formatDate(_selectedDate);
-
-      return '🥛 *DAILY MILK COLLECTION UPDATE* 🥛\n'
-          '━━━━━━━━━━━━━━━━━━━━\n'
-          'Hello *$name*,\n\n'
-          'Your milk delivery has been recorded successfully:\n\n'
-          '📅 *Date:* $dateStr\n'
-          '🥛 *Today\'s Milk:* ${liters.toStringAsFixed(1)} L @ ₹${rate.toStringAsFixed(2)}/L\n'
-          '💵 *Today\'s Amount:* ₹${todayAmount.toStringAsFixed(2)}\n\n'
-          '📊 *ACCOUNT BALANCE STATUS:*\n'
-          '• Current Month (Till Date): ₹${monthToDate.toStringAsFixed(2)}\n'
-          '• Past Overdue: ₹${pastOverdue.toStringAsFixed(2)}\n'
-          '━━━━━━━━━━━━━━━━━━━━\n'
-          '💳 *TOTAL AMOUNT TO PAY: ₹${totalPayable.toStringAsFixed(2)}*\n'
-          '━━━━━━━━━━━━━━━━━━━━\n\n'
-          '📞 *For queries or corrections:*\n'
-          '$distributorName ($distributorPhone)\n\n'
-          'Thank you! 🥛';
-    } else {
-      final month = _monthNameController.text.trim();
-      final days = int.tryParse(_totalDaysController.text) ?? 30;
-      final totalLiters = double.tryParse(_monthlyLitersController.text) ?? 0.0;
-      final monthlyAmount = double.tryParse(_monthlyAmountController.text) ??
-          (widget.initialMonthlyAmount ?? (totalLiters * rate));
-      final paidAmount = double.tryParse(_paidAmountController.text) ?? 0.0;
-      final pastOverdue = double.tryParse(_pastOverdueController.text) ?? 0.0;
-      final advanceCredit = double.tryParse(_advanceCreditController.text) ?? 0.0;
-
-      final gross = monthlyAmount + pastOverdue;
-      final totalCredits = advanceCredit + paidAmount;
-      final netPayable = gross > totalCredits ? (gross - totalCredits) : 0.0;
-
-      final paidRow = paidAmount > 0
-          ? '• Amount Received: ₹${paidAmount.toStringAsFixed(2)}\n'
-          : '';
-      final advanceRow = advanceCredit > 0
-          ? '• Advance Credit Applied: -₹${advanceCredit.toStringAsFixed(2)}\n'
-          : '';
-
-      return '🧾 *MILK BILL STATEMENT* 🧾\n'
-          '━━━━━━━━━━━━━━━━━━━━\n'
-          'Hello *$name*,\n\n'
-          'Your milk bill for *$month* has been generated.\n\n'
-          '📋 *DELIVERY SUMMARY:*\n'
-          '• Active Delivery Days: $days Days\n'
-          '• Total Quantity: ${totalLiters.toStringAsFixed(2)} L\n'
-          '• Rate per Liter: ₹${rate.toStringAsFixed(2)}/L\n\n'
-          '💰 *BILL BREAKDOWN:*\n'
-          '• Monthly Milk Bill: ₹${monthlyAmount.toStringAsFixed(2)}\n'
-          '${pastOverdue > 0 ? "• Past Overdue: +₹${pastOverdue.toStringAsFixed(2)}\\n" : ""}'
-          '$advanceRow'
-          '$paidRow'
-          '━━━━━━━━━━━━━━━━━━━━\n'
-          '⭐ *NET TOTAL PAYABLE: ₹${(netPayable > 0 ? netPayable : 0.0).toStringAsFixed(2)}${netPayable == 0 && (monthlyAmount > 0 || pastOverdue > 0) ? ' (Fully Settled)' : ''}*\n'
-          '━━━━━━━━━━━━━━━━━━━━\n\n'
-          '📲 *Payment Options:*\n'
-          'Cash, UPI (GPay / PhonePe / Paytm), or Bank Transfer.\n\n'
-          '📞 *Dairy Owner Contact:*\n'
-          '• Name: $distributorName\n'
-          '• Contact: $distributorPhone\n\n'
-          'Thank you for your business! Please settle your bill on time. 🥛';
-    }
-  }
-
-  Future<void> _sendViaBackend() async {
-    if (_billType == BillType.daily && blockIfNoDailyPlan(context)) return;
-    final cleanPhone = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    if (cleanPhone.length < 10) {
+      final id = _customerId;
+      final r = await Future.wait<Map<String, dynamic>>([
+        widget.api.getCustomerBillSummary(customerId: id, year: _today.year, month: _today.month),
+        widget.api.getMilkEntriesForMonth(id, year: _today.year, month: _today.month),
+        if (!_monthIsCurrent) ...[
+          widget.api.getCustomerBillSummary(customerId: id, year: _billMonth.year, month: _billMonth.month),
+          widget.api.getMilkEntriesForMonth(id, year: _billMonth.year, month: _billMonth.month),
+        ],
+        widget.api.getProfile().catchError((_) => <String, dynamic>{}),
+      ]);
+      if (r[0].isEmpty || (!_monthIsCurrent && r[2].isEmpty)) throw Exception('empty summary');
+      if (!mounted) return;
       setState(() {
-        _errorMessage = T.t(
-          'Please enter a valid phone number with country code (e.g. 919876543210)',
-        );
-        _successMessage = null;
+        _curSummary = r[0];
+        _curEntries = entriesOf(r[1]);
+        _monthSummary = _monthIsCurrent ? r[0] : r[2];
+        _monthEntries = _monthIsCurrent ? _curEntries : entriesOf(r[3]);
+        _profile = r.last;
+        _loading = false;
       });
-      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = T.t('Could not load bill details. Check your internet and try again.');
+      });
     }
+  }
 
+  String _message(BillFigures f) => billMessage(
+        _type,
+        f,
+        lang: _lang,
+        customer: _customerName,
+        monthLabel: _monthLabel,
+        dairy: _dairyName.isEmpty ? _ownerName : _dairyName,
+        owner: _ownerName.isEmpty ? _dairyName : _ownerName,
+        phone: _ownerPhone,
+      );
+
+  /// Why this bill cannot go out right now, or null.
+  String? _blockReason(BillFigures f) {
+    if (!_hasValidPhone) return T.t('Add a mobile number from Edit customer to send this message.');
+    if (!f.matchesLedger) return T.t('Bill figures are out of date. Tap retry to reload them.');
+    if (_type == BillType.daily && !f.hasEntries) return T.t('No milk entry for today yet.');
+    return null;
+  }
+
+  Future<void> _sendViaApi() async {
+    final f = _figures;
+    if (_blockReason(f) != null) return;
     setState(() {
       _sending = true;
-      _errorMessage = null;
-      _successMessage = null;
+      _error = null;
+      _success = null;
     });
-
-    final rate = double.tryParse(_rateController.text) ?? 0.0;
-    final pastOverdue = double.tryParse(_pastOverdueController.text) ?? 0.0;
-    final distributorName = _getDistributorName();
-    final distributorPhone = _getDistributorPhone();
-
+    final monthly = _type == BillType.monthly;
+    final monthToDate = _num(_curSummary['thisMonthBill']);
     try {
-      if (_billType == BillType.daily) {
-        final liters = double.tryParse(_dailyLitersController.text) ?? 0.0;
-        final todayAmount = liters * rate;
-        final monthToDate = double.tryParse(_monthToDateBillController.text) ?? todayAmount;
-        final totalPayable = monthToDate + pastOverdue;
-
-        final res = await widget.api.sendWhatsAppBill({
-          'to': cleanPhone,
-          'customerName': _customerName,
-          'type': 'daily',
-          'date': _formatDate(_selectedDate),
-          'deliverySession': '',
-          'liters': liters,
-          'ratePerLiter': rate,
-          'totalAmount': todayAmount,
-          'monthToDateBill': monthToDate,
-          'previousDue': pastOverdue,
-          'netPayable': totalPayable,
-          'distributorName': distributorName,
-          'distributorPhone': distributorPhone,
-          'useTemplate': true,
-          'templateName': 'daily_milk_delivery_update',
-          'languageCode': 'en',
-        });
-        if (res['error'] != null || res['success'] == false || res['status'] == 'failed') {
-          final errStr = res['message'] ?? res['error'] ?? 'WhatsApp API delivery failed';
-          setState(() {
-            _errorMessage = '$errStr';
-            _successMessage = null;
-          });
-          return;
-        }
-        if (res['messageId'] == null && res['success'] != true) {
-          final errStr = res['message'] ?? res['error'] ?? 'WhatsApp message not accepted by provider';
-          setState(() {
-            _errorMessage = '$errStr';
-            _successMessage = null;
-          });
-          return;
-        }
-      } else {
-        final totalLiters =
-            double.tryParse(_monthlyLitersController.text) ?? 0.0;
-        final monthlyAmount =
-            double.tryParse(_monthlyAmountController.text) ??
-                (widget.initialMonthlyAmount ?? (totalLiters * rate));
-        final paidAmount = double.tryParse(_paidAmountController.text) ?? 0.0;
-        final advanceCredit =
-            double.tryParse(_advanceCreditController.text) ?? 0.0;
-        final gross = monthlyAmount + pastOverdue;
-        final totalCredits = advanceCredit + paidAmount;
-        final netPayable = gross > totalCredits ? (gross - totalCredits) : 0.0;
-
-        final res = await widget.api.sendWhatsAppBill({
-          'to': cleanPhone,
-          'customerName': _customerName,
-          'type': 'monthly',
-          'monthName': _monthNameController.text.trim(),
-          'totalDays': int.tryParse(_totalDaysController.text) ?? 30,
-          'totalLiters': totalLiters,
-          'liters': totalLiters,
-          'ratePerLiter': rate,
-          'monthlyAmount': monthlyAmount,
-          'paidAmount': paidAmount,
-          'totalAmount': netPayable > 0 ? netPayable : monthlyAmount,
-          'previousDue': pastOverdue,
-          'advanceCredit': advanceCredit,
-          'netPayable': netPayable > 0 ? netPayable : 0.0,
-          'distributorName': distributorName,
-          'distributorPhone': distributorPhone,
-          'useTemplate': true,
-          'templateName': 'monthly_milk_bill_settlement',
-          'languageCode': 'en',
-        });
-        if (res['error'] != null || res['success'] == false || res['status'] == 'failed') {
-          final errStr = res['message'] ?? res['error'] ?? 'WhatsApp API delivery failed';
-          setState(() {
-            _errorMessage = '$errStr';
-            _successMessage = null;
-          });
-          return;
-        }
-        if (res['messageId'] == null && res['success'] != true) {
-          final errStr = res['message'] ?? res['error'] ?? 'WhatsApp message not accepted by provider';
-          setState(() {
-            _errorMessage = '$errStr';
-            _successMessage = null;
-          });
-          return;
-        }
-      }
-
-      setState(() {
-        _successMessage = T.t('WhatsApp template message sent successfully! 🚀');
-        _errorMessage = null;
+      final res = await widget.api.sendWhatsAppBill({
+        'to': _phone,
+        'customerName': _customerName,
+        'type': _type.name,
+        'language': _lang,
+        'date': billDate(f.from),
+        'periodFrom': billDate(f.from),
+        'periodTo': billDate(f.to),
+        'monthName': _monthLabel,
+        'totalDays': f.days,
+        'liters': f.liters,
+        'totalLiters': f.liters,
+        'ratePerLiter': f.rate,
+        'totalAmount': f.amount,
+        'monthlyAmount': f.amount,
+        'monthToDateBill': monthToDate,
+        // Monthly: opening due (advance and payment go separately). Daily fallback template
+        // shows month-to-date + previous due, so previous due there is the rest of the balance.
+        'previousDue': monthly ? f.previousDue : _money(f.totalDue - monthToDate),
+        'advanceCredit': f.advance,
+        'paidAmount': f.paid,
+        'netPayable': f.totalDue,
       });
+      if (res['messageId'] == null) throw Exception(res['message'] ?? T.t('WhatsApp did not accept the message.'));
+      if (mounted) setState(() => _success = T.t('Bill sent on WhatsApp.'));
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-      });
+      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  Future<void> _openWhatsAppDirect() async {
-    if (_billType == BillType.daily && blockIfNoDailyPlan(context)) return;
-    final cleanPhone = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    if (cleanPhone.length < 10) {
-      setState(() {
-        _errorMessage = T.t('Please enter a valid phone number');
-      });
-      return;
-    }
-
-    final message = _buildFormattedMessage();
-    final encodedMessage = Uri.encodeComponent(message);
-
-    final nativeUri =
-        Uri.parse('whatsapp://send?phone=$cleanPhone&text=$encodedMessage');
-    final webUri = Uri.parse('https://wa.me/$cleanPhone?text=$encodedMessage');
-
+  Future<void> _openWhatsApp() async {
+    final f = _figures;
+    if (_blockReason(f) != null) return;
+    final text = Uri.encodeComponent(_message(f));
+    final native = Uri.parse('whatsapp://send?phone=$_phone&text=$text');
     try {
-      if (await canLaunchUrl(nativeUri)) {
-        await launchUrl(nativeUri, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(webUri, mode: LaunchMode.externalApplication);
+      if (!await launchUrl(native, mode: LaunchMode.externalApplication)) {
+        await launchUrl(Uri.parse('https://wa.me/$_phone?text=$text'), mode: LaunchMode.externalApplication);
       }
+    } catch (_) {
+      try {
+        await launchUrl(Uri.parse('https://wa.me/$_phone?text=$text'), mode: LaunchMode.externalApplication);
+      } catch (e) {
+        if (mounted) setState(() => _error = '${T.t('Could not open WhatsApp')}: $e');
+      }
+    }
+  }
+
+  Future<void> _sendPdf() async {
+    final f = _figures;
+    if (_blockReason(f) != null) return;
+    final liters = <int, double>{};
+    final amounts = <int, double>{};
+    for (final e in _monthEntries) {
+      final d = _dayOf(e['entryDate']);
+      if (d == null || d.year != _billMonth.year || d.month != _billMonth.month) continue;
+      final l = _num(e['liters']);
+      liters[d.day] = l;
+      amounts[d.day] = e['total'] != null ? _num(e['total']) : _money(l * _num(e['price']));
+    }
+    setState(() => _sendingPdf = true);
+    try {
+      await sendMilkCardToWhatsApp(
+        MilkCardData(
+          dairyName: _dairyName.isEmpty ? _ownerName : _dairyName,
+          dairyPhone: _ownerPhone,
+          customerName: _customerName,
+          customerNumber: _customerNumber,
+          monthLabel: _monthLabel,
+          daysInMonth: DateTime(_billMonth.year, _billMonth.month + 1, 0).day,
+          litersByDay: liters,
+          amountByDay: amounts,
+          rate: f.rate,
+          milkAmount: f.milkAmount,
+          otherItems: [
+            for (final i in (_monthSummary['otherItems'] as List? ?? const []).whereType<Map>())
+              ('${i['name']}', _num(i['amount'])),
+          ],
+          openingDue: f.previousDue,
+          openingAdvance: f.advance,
+          monthBill: f.amount,
+          paid: f.paid,
+          netDue: f.totalDue,
+          netAdvance: f.advanceLeft,
+        ),
+        phone: _phone,
+        text: '$_customerName - $_monthLabel',
+      );
     } catch (e) {
-      setState(() {
-        _errorMessage = '${T.t('Could not open WhatsApp')}: $e';
-      });
+      if (mounted) setState(() => _error = '${T.t('Could not create PDF')}: $e');
+    } finally {
+      if (mounted) setState(() => _sendingPdf = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.94,
-      ),
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.94),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: Color(0xfff8fafc),
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header: WhatsApp Dark Green gradient
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xff075e54), Color(0xff128c7e)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: Colors.white.withValues(alpha: 0.18),
-                  child: Text(
-                    _customerName.isNotEmpty ? _customerName[0].toUpperCase() : '?',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        T.t('WhatsApp Message'),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              _customerName,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.22),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              _customerUniqueNumber,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  tooltip: T.t('Close'),
-                ),
-              ],
-            ),
-          ),
-
-          // Scrollable Form Body
+          _header(),
           Flexible(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
-              children: [
-                // Mode Toggle Tabs (Daily vs Monthly)
-                Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xfff1f5f3),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xffe2e8e4)),
-                  ),
-                  padding: const EdgeInsets.all(4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _billType = BillType.daily;
-                              _errorMessage = null;
-                              _successMessage = null;
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: _billType == BillType.daily
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              boxShadow: _billType == BillType.daily
-                                  ? [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.08),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    LucideIcons.sunMedium,
-                                    size: 15,
-                                    color: _billType == BillType.daily
-                                        ? const Color(0xff075e54)
-                                        : Colors.grey.shade600,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        T.t('Daily Milk Update'),
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontWeight: _billType == BillType.daily
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          color: _billType == BillType.daily
-                                              ? const Color(0xff075e54)
-                                              : Colors.grey.shade700,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _billType = BillType.monthly;
-                              _errorMessage = null;
-                              _successMessage = null;
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: _billType == BillType.monthly
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              boxShadow: _billType == BillType.monthly
-                                  ? [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.08),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    LucideIcons.receiptText,
-                                    size: 15,
-                                    color: _billType == BillType.monthly
-                                        ? const Color(0xff075e54)
-                                        : Colors.grey.shade600,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        T.t('Monthly Bill Statement'),
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontWeight: _billType == BillType.monthly
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          color: _billType == BillType.monthly
-                                              ? const Color(0xff075e54)
-                                              : Colors.grey.shade700,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Success or Error banner
-                if (_successMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xffecfdf5),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xffa7f3d0)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.circleCheck,
-                            color: Color(0xff059669), size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _successMessage!,
-                            style: const TextStyle(
-                              color: Color(0xff065f46),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (_errorMessage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfffef2f2),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xfffecaca)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(LucideIcons.circleAlert,
-                                color: Color(0xffdc2626), size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _errorMessage!,
-                                style: const TextStyle(
-                                  color: Color(0xff991b1b),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_hasValidPhone) ...[
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: _openWhatsAppDirect,
-                            icon: const Icon(LucideIcons.messageCircle,
-                                size: 16, color: Color(0xff16a34a)),
-                            label: Text(
-                              T.t('Send directly via WhatsApp App instead'),
-                              style: const TextStyle(
-                                color: Color(0xff16a34a),
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-
-                // Recipient (read-only; numbers are edited from Edit customer)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: _hasValidPhone
-                        ? const Color(0xfff0fdf4)
-                        : const Color(0xfffffbeb),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _hasValidPhone
-                          ? const Color(0xffbbf7d0)
-                          : const Color(0xfffde68a),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: _hasValidPhone
-                              ? const Color(0xff25D366)
-                              : Colors.amber.shade700,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _hasValidPhone ? LucideIcons.phone : LucideIcons.phoneOff,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              T.t('Phone number'),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _hasValidPhone
-                                  ? _displayPhone
-                                  : T.t('Add a mobile number from Edit customer to send this message.'),
-                              style: TextStyle(
-                                fontSize: _hasValidPhone ? 16 : 12.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: _hasValidPhone ? 0.3 : 0,
-                                color: _hasValidPhone
-                                    ? const Color(0xff14532d)
-                                    : Colors.amber.shade900,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // LIVE WHATSAPP CHAT BUBBLE PREVIEW
-                Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xffece5dd),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xffd1d7db)),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Header of Preview
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(LucideIcons.messageSquare,
-                                  size: 15, color: Color(0xff075e54)),
-                              const SizedBox(width: 6),
-                              Text(
-                                T.t('WhatsApp Message Preview'),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xff075e54),
-                                ),
-                              ),
-                            ],
-                          ),
-                          InkWell(
-                            onTap: () {
-                              Clipboard.setData(
-                                ClipboardData(text: _buildFormattedMessage()),
-                              );
-                              Get.snackbar(
-                                T.t('Copied!'),
-                                T.t('Message copied to clipboard'),
-                                duration: const Duration(seconds: 2),
-                                snackPosition: SnackPosition.BOTTOM,
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(LucideIcons.copy,
-                                    size: 13, color: Color(0xff075e54)),
-                                const SizedBox(width: 4),
-                                Text(
-                                  T.t('Copy'),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xff075e54),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // WhatsApp Outgoing Chat Bubble
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Container(
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.82,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xffdcf8c6),
-                            borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(14),
-                              topRight: Radius.circular(0),
-                              bottomLeft: Radius.circular(14),
-                              bottomRight: Radius.circular(14),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.05),
-                                blurRadius: 3,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _buildFormattedMessage(),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  height: 1.42,
-                                  color: Color(0xff111b21),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  const Spacer(),
-                                  Text(
-                                    '${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    LucideIcons.checkCheck,
-                                    size: 14,
-                                    color: Color(0xff53bdeb),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // ACTION BUTTONS
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: (_sending || !_hasValidPhone)
-                        ? null
-                        : _sendViaBackend,
-                    icon: _sending
-                        ? DairyMilkLoader.mini(color: Colors.white, size: 18)
-                        : const Icon(LucideIcons.send, size: 18),
-                    label: Text(
-                      _sending
-                          ? T.t('Sending WhatsApp Bill...')
-                          : T.t('Send WhatsApp Bill (API)'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xff075e54),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.grey.shade300,
-                      disabledForegroundColor: Colors.grey.shade600,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _hasValidPhone ? _openWhatsAppDirect : null,
-                    icon: const Icon(LucideIcons.messageCircle,
-                        size: 18, color: Color(0xff25D366)),
-                    label: Text(
-                      T.t('Open in WhatsApp App'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xff075e54),
-                      side: const BorderSide(color: Color(0xff25D366), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              shrinkWrap: true,
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + MediaQuery.of(context).padding.bottom),
+              children: _loading
+                  ? [
+                      const SizedBox(height: 40),
+                      Center(child: DairyMilkLoader.mini(color: _wa, size: 28)),
+                      const SizedBox(height: 40),
+                    ]
+                  : _loadError != null
+                      ? [_banner(_loadError!, error: true, action: (T.t('Retry'), _load))]
+                      : _body(),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _header() => Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 8, 16),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [_wa, Color(0xff128c7e)]),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Row(children: [
+          CircleAvatar(
+            radius: 21,
+            backgroundColor: Colors.white.withValues(alpha: 0.18),
+            child: Text(
+              _customerName.isNotEmpty ? _customerName.characters.first.toUpperCase() : '?',
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(T.t('WhatsApp Message'),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(
+                _customerNumber.isEmpty ? _customerName : '$_customerName  ·  #$_customerNumber',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w700),
+              ),
+              if (_hasValidPhone)
+                Text(
+                    _phone.length == 12 && _phone.startsWith('91')
+                        ? '+91 ${_phone.substring(2, 7)} ${_phone.substring(7)}'
+                        : '+$_phone',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12)),
+            ]),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, color: Colors.white),
+            tooltip: T.t('Close'),
+          ),
+        ]),
+      );
+
+  List<Widget> _body() {
+    final f = _figures;
+    final block = _blockReason(f);
+    final busy = _sending || _sendingPdf;
+    final canPdf = _apiAllowed && _type == BillType.monthly;
+    return [
+      if (_types.length > 1) ...[_typePicker(), const SizedBox(height: 14)],
+      if (_success != null) _banner(_success!),
+      if (_error != null)
+        _banner(_error!, error: true, action: _apiAllowed && block == null ? (T.t('Open in WhatsApp'), _openWhatsApp) : null),
+      if (block != null)
+        _banner(block, warning: true, action: f.matchesLedger ? null : (T.t('Retry'), _load)),
+      _detailsCard(f),
+      const SizedBox(height: 14),
+      _preview(f),
+      const SizedBox(height: 18),
+      if (_apiAllowed) ...[
+        _primaryButton(
+          icon: LucideIcons.send,
+          label: _sending ? T.t('Sending...') : T.t('Send on WhatsApp'),
+          busy: _sending,
+          onPressed: busy || block != null ? null : _sendViaApi,
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: _outlinedButton(
+              icon: LucideIcons.messageCircle,
+              label: T.t('Open in WhatsApp'),
+              onPressed: busy || block != null ? null : _openWhatsApp,
+            ),
+          ),
+          if (canPdf) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: _outlinedButton(
+                icon: LucideIcons.fileText,
+                label: T.t('Send PDF'),
+                busy: _sendingPdf,
+                onPressed: busy || block != null ? null : _sendPdf,
+              ),
+            ),
+          ],
+        ]),
+      ] else
+        _primaryButton(
+          icon: LucideIcons.messageCircle,
+          label: T.t('Open in WhatsApp'),
+          onPressed: block != null ? null : _openWhatsApp,
+        ),
+    ];
+  }
+
+  static const _typeIcons = {
+    BillType.daily: LucideIcons.sunMedium,
+    BillType.weekly: LucideIcons.calendarDays,
+    BillType.biweekly: LucideIcons.calendarRange,
+    BillType.monthly: LucideIcons.receiptText,
+  };
+  static const _typeLabels = {
+    BillType.daily: 'Daily',
+    BillType.weekly: 'Weekly',
+    BillType.biweekly: 'Bi-weekly',
+    BillType.monthly: 'Monthly',
+  };
+
+  Widget _typePicker() => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xffeef2f0),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _line),
+        ),
+        child: Row(children: [
+          for (final t in _types)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: t == _type,
+                child: GestureDetector(
+                  onTap: () => setState(() {
+                    _type = t;
+                    _error = null;
+                    _success = null;
+                  }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: t == _type ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: t == _type
+                          ? [BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 4, offset: const Offset(0, 2))]
+                          : null,
+                    ),
+                    child: Column(children: [
+                      Icon(_typeIcons[t], size: 17, color: t == _type ? _wa : _muted),
+                      const SizedBox(height: 3),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          T.t(_typeLabels[t]!),
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: t == _type ? FontWeight.w700 : FontWeight.w500,
+                            color: t == _type ? _wa : _muted,
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  Widget _detailsCard(BillFigures f) {
+    String rs(double v) => '₹${v.toStringAsFixed(2)}';
+    final monthly = _type == BillType.monthly;
+    final period = switch (_type) {
+      BillType.daily => billDate(f.from),
+      BillType.monthly => _monthLabel,
+      _ => '${billDate(f.from)} → ${billDate(f.to)}',
+    };
+    Widget row(String label, String value, {Color color = _ink, bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 13, color: _muted))),
+            Text(value, style: TextStyle(fontSize: 13.5, color: color, fontWeight: bold ? FontWeight.w700 : FontWeight.w600)),
+          ]),
+        );
+    final (bandLabel, bandValue, bandColor) = f.totalDue > 0
+        ? (T.t('Total due'), rs(f.totalDue), const Color(0xffb91c1c))
+        : f.advanceLeft > 0
+            ? (T.t('Advance'), rs(f.advanceLeft), const Color(0xff15803d))
+            : (T.t('Fully paid'), rs(0), const Color(0xff15803d));
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(_typeIcons[_type], size: 16, color: _wa),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(T.t('Bill details'),
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _ink)),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: const Color(0xffe8f5e9), borderRadius: BorderRadius.circular(20)),
+            child: Text(period, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _wa)),
+          ),
+        ]),
+        const Divider(height: 18, color: _line),
+        row(T.t('Milk'), '${billQty(f.liters)} L${_type == BillType.daily ? '' : '  ·  ${f.days} ${T.t('days')}'}'),
+        row(T.t('Rate'), '${rs(f.rate)} / L'),
+        row(T.t('Milk amount'), rs(f.milkAmount)),
+        if (f.otherAmount > 0) row(T.t('Other items'), rs(f.otherAmount)),
+        row(monthly ? T.t('This month bill') : T.t('Amount'), rs(f.amount), bold: true),
+        if (monthly) ...[
+          if (f.previousDue > 0) row('+ ${T.t('Previous due')}', rs(f.previousDue), color: const Color(0xffb91c1c)),
+          if (f.advance > 0) row('− ${T.t('Previous advance')}', rs(f.advance), color: const Color(0xff15803d)),
+          if (f.paid > 0) row('− ${T.t('Paid')}', rs(f.paid), color: const Color(0xff15803d)),
+        ],
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: bandColor.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: bandColor.withValues(alpha: 0.25)),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Text(bandLabel, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: bandColor)),
+            ),
+            Text(bandValue, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: bandColor)),
+          ]),
+        ),
+        if (!monthly)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(T.t('Total due is the full account balance today.'),
+                style: const TextStyle(fontSize: 11, color: _muted)),
+          ),
+      ]),
+    );
+  }
+
+  Widget _preview(BillFigures f) {
+    final text = _message(f);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xffece5dd),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xffd1d7db)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(LucideIcons.messageSquare, size: 15, color: _wa),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(T.t('Message preview'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _wa)),
+          ),
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text(T.t('Message copied to clipboard')), duration: const Duration(seconds: 2)),
+              );
+            },
+            icon: const Icon(LucideIcons.copy, size: 13, color: _wa),
+            label: Text(T.t('Copy'), style: const TextStyle(fontSize: 12, color: _wa)),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 7),
+            decoration: const BoxDecoration(
+              color: Color(0xffdcf8c6),
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(14),
+                bottomLeft: Radius.circular(14),
+                bottomRight: Radius.circular(14),
+              ),
+            ),
+            child: Text(text, style: const TextStyle(fontSize: 12.5, height: 1.4, color: Color(0xff111b21))),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _banner(String text, {bool error = false, bool warning = false, (String, VoidCallback)? action}) {
+    final (bg, border, fg, icon) = error
+        ? (const Color(0xfffef2f2), const Color(0xfffecaca), const Color(0xff991b1b), LucideIcons.circleAlert)
+        : warning
+            ? (const Color(0xfffffbeb), const Color(0xfffde68a), const Color(0xff92400e), LucideIcons.info)
+            : (const Color(0xffecfdf5), const Color(0xffa7f3d0), const Color(0xff065f46), LucideIcons.circleCheck);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: border)),
+      child: Row(children: [
+        Icon(icon, color: fg, size: 19),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600))),
+        if (action != null)
+          TextButton(onPressed: action.$2, child: Text(action.$1, style: TextStyle(color: fg, fontWeight: FontWeight.w700))),
+      ]),
+    );
+  }
+
+  Widget _primaryButton({required IconData icon, required String label, VoidCallback? onPressed, bool busy = false}) =>
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: onPressed,
+          icon: busy ? DairyMilkLoader.mini(color: Colors.white, size: 18) : Icon(icon, size: 18),
+          label: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          style: FilledButton.styleFrom(
+            backgroundColor: _wa,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: Colors.grey.shade300,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
+
+  Widget _outlinedButton({required IconData icon, required String label, VoidCallback? onPressed, bool busy = false}) =>
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: busy
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: _wa))
+            : Icon(icon, size: 17, color: onPressed == null ? Colors.grey : _waLight),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _wa,
+          side: BorderSide(color: onPressed == null ? _line : _waLight, width: 1.4),
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
 }
