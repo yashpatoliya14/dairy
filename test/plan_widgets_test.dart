@@ -1,5 +1,4 @@
 import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/main.dart' show appTheme;
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/views/plans_screen.dart';
 import 'package:dairy/widgets/plan_widgets.dart';
@@ -7,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+
+import 'test_theme.dart';
 
 class _FakeApi extends ApiService {
   _FakeApi() : super(baseUrl: 'http://localhost:3000');
@@ -63,7 +64,7 @@ void main() {
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
       await tester.pumpWidget(GetMaterialApp(
-          theme: appTheme('en'),
+          theme: testAppTheme(),
           home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
 
       expect(find.text(expected), findsOneWidget);
@@ -77,7 +78,7 @@ void main() {
   testWidgets('plans screen opens on the current plan and shows the quote', (tester) async {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'periodMonths': 12, 'features': features});
-    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: PlansScreen(controller: controller)));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
@@ -88,7 +89,7 @@ void main() {
   });
 
   testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
-    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: Scaffold(body: PlanDetailsCard(controller: controller))));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: PlanDetailsCard(controller: controller))));
     expect(find.byType(PlanSkeleton), findsOneWidget);
   });
 
@@ -96,7 +97,7 @@ void main() {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'trial', 'tier': null, 'features': features});
     await controller.api.planQuote(controller.currentPlanSelection); // what app start does
-    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: PlansScreen(controller: controller)));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pump(); // first frame only: no waiting on the network
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
@@ -123,7 +124,7 @@ void main() {
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
       await tester.pumpWidget(GetMaterialApp(
-          theme: appTheme('en'),
+          theme: testAppTheme(),
           home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
       await tester.ensureVisible(find.text('Change plan'));
       await tester.pumpAndSettle();
@@ -134,4 +135,23 @@ void main() {
       expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
     });
   }
+
+  testWidgets('Custom needs more than 300 customers: below that, Pay is off and Standard is suggested', (tester) async {
+    smallPhone(tester);
+    controller.plan.assignAll({'status': 'active', 'tier': 'custom', 'customers': 450, 'periodMonths': 1, 'features': features});
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.byType(TextField), 200);
+    expect(find.text('450'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '250');
+    await tester.pumpAndSettle();
+    expect(find.text('Custom plans start at 301 customers. For up to 300, choose Standard.'), findsNWidgets(2));
+    final pay = tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Pay now'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)));
+    expect(pay.onPressed, isNull);
+
+    await tester.tap(find.text('500'));
+    await tester.pumpAndSettle();
+    expect(find.text('Custom plans start at 301 customers.'), findsOneWidget);
+  });
 }

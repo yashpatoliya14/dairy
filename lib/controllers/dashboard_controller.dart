@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
 import 'package:get/get.dart';
@@ -34,8 +35,11 @@ class DashboardController extends GetxController {
       'periodMonths': active && plan['periodMonths'] == 12 ? 12 : 1,
       'weekly': active && f['weekly'] == true,
       if (tier == 'custom') ...{
-        'customers': (plan['customers'] as num?)?.toInt() ??
-            (customers.isNotEmpty ? customers.length : 100),
+        // Custom plans start at 301 customers (server rule).
+        'customers': math.max(
+            301,
+            (plan['customers'] as num?)?.toInt() ??
+                (customers.isNotEmpty ? customers.length : 301)),
         'biweekly': f['biweekly'] == true,
         'daily': f['daily'] == true,
         'qr': f['qr'] == true,

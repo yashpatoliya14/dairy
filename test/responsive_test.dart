@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'test_theme.dart';
+
 /// Renders the main screens on a small phone with large system text and fails on any overflow.
 class _FakeApi extends ApiService {
   _FakeApi() : super(baseUrl: 'http://localhost:3000');
@@ -164,7 +166,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     Get.put(DashboardController(api));
-    await tester.pumpWidget(GetMaterialApp(home: Dashboard(api: api)));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
     await _settle(tester);
 
     for (final tab in ['Customers', 'Messages', 'Settings', 'Dashboard']) {
@@ -177,7 +179,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     Get.put(DashboardController(api));
-    await tester.pumpWidget(GetMaterialApp(home: Dashboard(api: api)));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));
     await _settle(tester);

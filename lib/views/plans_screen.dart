@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
@@ -16,6 +17,9 @@ const _green = Color(0xff2d7a55);
 const _ink = Color(0xff1f2937);
 const _muted = Color(0xff64748b);
 const _line = Color(0xffe2e8f0);
+const _ink2 = Color(0xff334155);
+const _page = Color(0xfff3f6f4);
+const _tint = Color(0xfff4faf6);
 
 /// Pick Starter / Standard / Custom and pay with Razorpay. Prices come from the server.
 class PlansScreen extends StatefulWidget {
@@ -54,7 +58,7 @@ class _PlansScreenState extends State<PlansScreen> {
   void initState() {
     super.initState();
     final count = widget.controller.customers.length;
-    _customers = TextEditingController(text: '${count > 0 ? count : 100}');
+    _customers = TextEditingController(text: '${count > _customMin ? count : _customMin}');
     // Open on the user's own plan, so "Change plan" starts from what they have
     // and its price (fetched at app start) is on screen at once.
     final start = widget.controller.currentPlanSelection;
@@ -125,6 +129,7 @@ class _PlansScreenState extends State<PlansScreen> {
   }
 
   Future<void> _refreshQuote() async {
+    if (_invalidReason != null) return; // shown in the pay bar; nothing to price
     final asked = _selection;
     try {
       final quote = await _api.planQuote(asked);
@@ -243,46 +248,49 @@ class _PlansScreenState extends State<PlansScreen> {
   static String _tierName(String tier) =>
       {'starter': 'Starter', 'standard': 'Standard'}[tier] ?? 'Custom';
 
+  /// Custom plans are for dairies above Standard's 300 customers.
+  static const _customMin = 301;
+
+  String? _customError(int? n) => n == null
+      ? T.t('Enter number of customers')
+      : n < _customMin
+          ? T.t('Custom plans start at 301 customers. For up to 300, choose Standard.')
+          : null;
+
+  /// Why the current selection cannot be priced or paid, or null.
+  String? get _invalidReason =>
+      _tier == 'custom' ? _customError(int.tryParse(_customers.text.trim())) : null;
+
   @override
   Widget build(BuildContext context) {
     // Only trust a quote priced for what is on screen now (fresh, or cached earlier).
-    final q = mapEquals(_quotedFor, _selection)
-        ? _quote
-        : _api.cachedPlanQuote(_selection);
+    final q = _invalidReason != null
+        ? null
+        : mapEquals(_quotedFor, _selection)
+            ? _quote
+            : _api.cachedPlanQuote(_selection);
     return Scaffold(
-      backgroundColor: const Color(0xfff8fafc),
+      backgroundColor: _page,
       appBar: AppBar(title: Text(T.t('Choose a plan'))),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           Text(T.t('Pick the plan that fits your dairy'),
               style: const TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
+                  fontSize: 18, fontWeight: FontWeight.w800, color: _ink, height: 1.25)),
           const SizedBox(height: 4),
           Text(T.t('All plans include every app feature. Plans differ in customers and WhatsApp messages.'),
-              style: const TextStyle(fontSize: 13, color: _muted)),
-          const SizedBox(height: 14),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: _green,
-              selectedForegroundColor: Colors.white,
-            ),
-            segments: [
-              ButtonSegment(value: false, label: Text(T.t('Monthly'))),
-              ButtonSegment(value: true, label: Text(T.t('Yearly (save more)'))),
-            ],
-            selected: {_yearly},
-            onSelectionChanged: (s) => _change(() => _yearly = s.first),
-          ),
-          const SizedBox(height: 14),
+              style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
+          const SizedBox(height: 16),
+          _billingToggle(),
+          const SizedBox(height: 16),
           _planCard(
             tier: 'starter',
+            subtitle: T.t('Up to 150 customers'),
             price: '₹150',
             unit: T.t('/ month'),
-            badge: _yearly ? T.t('10% off yearly') : null,
+            yearlyNote: T.t('10% off yearly'),
             points: [
-              (T.t('Up to 150 customers'), true),
               (T.t('All app features'), true),
               (T.t('Share PDF bills from your phone'), true),
               (T.t('No automatic WhatsApp messages'), false),
@@ -290,28 +298,30 @@ class _PlansScreenState extends State<PlansScreen> {
           ),
           _planCard(
             tier: 'standard',
+            subtitle: T.t('Up to 300 customers'),
             price: _tier == 'standard' && _weekly ? '₹399' : '₹299',
             unit: T.t('/ month'),
             tag: T.t('Most popular'),
-            badge: _yearly ? T.t('15% off yearly') : null,
+            yearlyNote: T.t('15% off yearly'),
             points: [
-              (T.t('Up to 300 customers'), true),
               (T.t('Everything in Starter'), true),
               (T.t('Monthly bill on WhatsApp to every customer'), true),
             ],
             extra: _tier == 'standard'
-                ? _option(T.t('Weekly WhatsApp bills (+₹100 / month)'), _weekly,
-                    (v) => _weekly = v)
+                ? _addonBox([
+                    _option(T.t('Weekly WhatsApp bills (+₹100 / month)'), _weekly,
+                        (v) => _weekly = v),
+                  ])
                 : null,
           ),
           _planCard(
             tier: 'custom',
+            subtitle: T.t('301 customers or more'),
+            pricePrefix: T.t('From'),
             price: '₹99',
             unit: T.t('per 100 customers'),
-            pricePrefix: T.t('From'),
-            badge: _yearly ? T.t('2 months free yearly') : null,
+            yearlyNote: T.t('2 months free yearly'),
             points: [
-              (T.t('Any number of customers'), true),
               (T.t('Pick which WhatsApp messages to send'), true),
               (T.t('QR on the bill so customers pay you directly'), true),
             ],
@@ -335,241 +345,423 @@ class _PlansScreenState extends State<PlansScreen> {
     );
   }
 
+  /// Monthly / Yearly pill switch.
+  Widget _billingToggle() {
+    Widget segment(bool yearly, String label, {String? badge}) {
+      final on = _yearly == yearly;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _change(() => _yearly = yearly),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              decoration: BoxDecoration(
+                color: on ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: on
+                    ? const [BoxShadow(color: Color(0x1a000000), blurRadius: 6, offset: Offset(0, 2))]
+                    : null,
+              ),
+              // Scales down a little on narrow phones with large text instead of cutting the badge.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                            color: on ? _ink : _muted)),
+                    if (badge != null) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: _green, borderRadius: BorderRadius.circular(20)),
+                        child: Text(badge,
+                            maxLines: 1,
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xffe4ebe6),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(children: [
+        segment(false, T.t('Monthly')),
+        segment(true, T.t('Yearly'), badge: T.t('Save more')),
+      ]),
+    );
+  }
+
   Widget _payBar(Map<String, dynamic>? q) {
+    final invalid = _invalidReason;
+    final error = invalid ?? _quoteError;
     final savings = (q?['periodSavings'] as num?)?.round() ?? 0;
     final quota = (q?['quota'] as num?)?.toInt() ?? 0;
-    final loading = q == null && _quoteError == null;
+    final loading = q == null && error == null;
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: _line)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         boxShadow: [
-          BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))
+          BoxShadow(color: Color(0x1a000000), blurRadius: 16, offset: Offset(0, -4))
         ],
       ),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: _quoteError != null
-              ? Row(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(LucideIcons.circleAlert,
-                        size: 18, color: Colors.red.shade700),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(_quoteError!,
-                          style: TextStyle(
-                              color: Colors.red.shade700, fontSize: 13)),
-                    ),
-                    TextButton(
-                        onPressed: _refreshQuote, child: Text(T.t('Retry'))),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${T.t(_tierName(_tier))} · ${_yearly ? T.t('Yearly') : T.t('Monthly')}',
-                              style: const TextStyle(
-                                  fontSize: 12, color: _muted)),
-                          if (loading)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 6),
-                              child: PlanSkeleton(lines: [0.9, 0.6]),
-                            )
-                          else ...[
-                            Text(
-                                '₹${q!['periodPrice']} ${_yearly ? T.t('for 1 year') : T.t('for 1 month')}',
-                                style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: _ink)),
-                            Text(
-                                [
-                                  if (_yearly)
-                                    '₹${(q['price'] as num?)?.round()} ${T.t('/ month')}',
-                                  if (savings > 0) '${T.t('You save')} ₹$savings',
-                                  if (quota > 0)
-                                    '$quota ${T.t('messages / month')}',
-                                ].join(' · '),
-                                style: const TextStyle(
-                                    fontSize: 12,
-                                    color: _green,
-                                    fontWeight: FontWeight.w600)),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton.icon(
-                      onPressed: q == null || _paying ? null : _pay,
-                      icon: _paying
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : const Icon(LucideIcons.lock, size: 16),
-                      label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _green,
-                        // The app theme's minimumSize is full width (Size.fromHeight); inside this
-                        // Row that is infinite and breaks layout, which release builds show as a blank page.
-                        minimumSize: const Size(0, 48),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
+                    Text(
+                        '${T.t(_tierName(_tier))} · ${_yearly ? T.t('Yearly') : T.t('Monthly')}',
+                        style: const TextStyle(fontSize: 12, color: _muted)),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(error,
+                            style: TextStyle(
+                                color: Colors.red.shade700,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600)),
+                      )
+                    else if (loading)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: PlanSkeleton(lines: [0.9, 0.6]),
+                      )
+                    else ...[
+                      Text(
+                          '₹${q!['periodPrice']} ${_yearly ? T.t('for 1 year') : T.t('for 1 month')}',
+                          style: const TextStyle(
+                              fontSize: 19, fontWeight: FontWeight.w800, color: _ink)),
+                      Text(
+                          [
+                            if (_yearly) '₹${(q['price'] as num?)?.round()} ${T.t('/ month')}',
+                            if (savings > 0) '${T.t('You save')} ₹$savings',
+                            if (quota > 0) '$quota ${T.t('messages / month')}',
+                          ].join(' · '),
+                          style: const TextStyle(
+                              fontSize: 12, color: _green, fontWeight: FontWeight.w600)),
+                    ],
                   ],
                 ),
+              ),
+              const SizedBox(width: 12),
+              if (_quoteError != null && invalid == null)
+                TextButton(onPressed: _refreshQuote, child: Text(T.t('Retry')))
+              else
+                FilledButton.icon(
+                  onPressed: q == null || _paying ? null : _pay,
+                  icon: _paying
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(LucideIcons.lock, size: 16),
+                  label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _green,
+                    // The app theme's minimumSize is full width (Size.fromHeight); inside this
+                    // Row that is infinite and breaks layout, which release builds show as a blank page.
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _option(String label, bool value, void Function(bool) set,
-          {bool locked = false}) =>
+  Widget _option(String label, bool value, void Function(bool) set, {bool locked = false}) =>
       CheckboxListTile(
         dense: true,
+        visualDensity: VisualDensity.compact,
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         activeColor: _green,
         value: value,
         onChanged: locked ? null : (v) => _change(() => set(v ?? false)),
-        title: Text(label, style: const TextStyle(fontSize: 13.5)),
+        title: Text(label, style: const TextStyle(fontSize: 13.5, color: _ink2)),
+      );
+
+  /// Tinted box for a selected plan's options (a Material, so the checkbox rows' ripples show).
+  Widget _addonBox(List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Material(
+          color: _tint,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xffd3e8da)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+          ),
+        ),
       );
 
   Widget _customOptions() {
     final n = int.tryParse(_customers.text.trim());
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(height: 20),
-        TextField(
-          controller: _customers,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: T.t('Number of customers'),
-            prefixIcon: const Icon(LucideIcons.users, size: 18),
-            errorText: n == null || n < 1 ? T.t('Enter number of customers') : null,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            isDense: true,
+    final error = _customError(n);
+    void setCount(int v) {
+      _customers.text = '$v';
+      _customers.selection = TextSelection.collapsed(offset: _customers.text.length);
+      _change(() {});
+    }
+
+    Widget step(IconData icon, String tooltip, VoidCallback? onTap) => SizedBox(
+          width: 44,
+          height: 44,
+          child: IconButton.outlined(
+            tooltip: tooltip,
+            onPressed: onTap,
+            icon: Icon(icon, size: 18),
+            style: IconButton.styleFrom(
+              foregroundColor: _green,
+              side: const BorderSide(color: Color(0xffb7d8c3)),
+              backgroundColor: Colors.white,
+            ),
           ),
-          onChanged: (_) => _change(() {}),
+        );
+
+    return _addonBox([
+      const SizedBox(height: 4),
+      Text(T.t('Number of customers'),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+      const SizedBox(height: 8),
+      Row(children: [
+        step(LucideIcons.minus, T.t('Fewer'),
+            n != null && n > _customMin ? () => setCount(n - 50 < _customMin ? _customMin : n - 50) : null),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: _customers,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 11),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: error != null ? Colors.red.shade400 : const Color(0xffb7d8c3)),
+              ),
+            ),
+            onChanged: (_) => _change(() {}),
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(T.t('WhatsApp messages to send'),
-            style: const TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w700, color: _muted)),
-        _option(T.t('Monthly bill (always included)'), true, (_) {}, locked: true),
-        _option(T.t('Bi-weekly bill (15th)'), _biweekly, (v) => _biweekly = v),
-        _option(T.t('Weekly bills'), _weekly, (v) => _weekly = v),
-        _option(T.t('Daily milk message'), _daily, (v) => _daily = v),
-        _option(T.t('QR on monthly bill to pay you directly'), _qr, (v) => _qr = v),
-      ],
-    );
+        const SizedBox(width: 8),
+        step(LucideIcons.plus, T.t('More'),
+            () => setCount(n == null || n < _customMin ? _customMin : n + 50)),
+      ]),
+      const SizedBox(height: 6),
+      Text(error ?? T.t('Custom plans start at 301 customers.'),
+          style: TextStyle(
+              fontSize: 12,
+              color: error != null ? Colors.red.shade700 : _muted,
+              fontWeight: error != null ? FontWeight.w600 : FontWeight.w400)),
+      const SizedBox(height: 10),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final v in const [400, 500, 750, 1000])
+          ChoiceChip(
+            label: Text('$v'),
+            selected: n == v,
+            showCheckmark: false,
+            selectedColor: const Color(0xffcfe9d8),
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xffd3e8da)),
+            labelStyle: TextStyle(
+                fontWeight: n == v ? FontWeight.w800 : FontWeight.w600,
+                color: n == v ? _green : _ink2),
+            onSelected: (_) => setCount(v),
+          ),
+      ]),
+      const Divider(height: 24),
+      Text(T.t('WhatsApp messages to send'),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+      _option(T.t('Monthly bill (always included)'), true, (_) {}, locked: true),
+      _option(T.t('Bi-weekly bill (15th)'), _biweekly, (v) => _biweekly = v),
+      _option(T.t('Weekly bills'), _weekly, (v) => _weekly = v),
+      _option(T.t('Daily milk message'), _daily, (v) => _daily = v),
+      _option(T.t('QR on monthly bill to pay you directly'), _qr, (v) => _qr = v),
+    ]);
   }
 
   Widget _planCard({
     required String tier,
+    required String subtitle,
     required String price,
     required String unit,
     required List<(String, bool)> points,
     String? pricePrefix,
     String? tag,
-    String? badge,
+    String? yearlyNote,
     Widget? extra,
   }) {
     final selected = _tier == tier;
     final current = _currentTier == tier;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: selected ? const Color(0xfff0f9f3) : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: selected ? _green : _line, width: selected ? 2 : 1),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: selected ? _green : _line, width: selected ? 2 : 1),
+          boxShadow: [
+            selected
+                ? const BoxShadow(color: Color(0x262d7a55), blurRadius: 18, offset: Offset(0, 6))
+                : const BoxShadow(color: Color(0x0d000000), blurRadius: 6, offset: Offset(0, 2)),
+          ],
         ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _change(() => _tier = tier),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(T.t(_tierName(tier)),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
-                    ),
-                    const SizedBox(width: 8),
-                    if (current) Flexible(child: _Tag(T.t('Current plan'), filled: false)),
-                    if (tag != null && !current) Flexible(child: _Tag(tag)),
-                    const Spacer(),
-                    Icon(
-                        selected ? LucideIcons.circleCheck : LucideIcons.circle,
-                        color: selected ? _green : const Color(0xffcbd5e1),
-                        size: 22),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text.rich(
-                  TextSpan(children: [
-                    if (pricePrefix != null)
-                      TextSpan(
-                          text: '$pricePrefix ',
-                          style: const TextStyle(fontSize: 13, color: _muted)),
-                    TextSpan(
-                        text: price,
-                        style: const TextStyle(
-                            fontSize: 24, fontWeight: FontWeight.w800, color: _green)),
-                    TextSpan(
-                        text: ' $unit',
-                        style: const TextStyle(fontSize: 13, color: _muted)),
-                  ]),
-                ),
-                if (badge != null) ...[
-                  const SizedBox(height: 6),
-                  _Tag(badge, filled: false, icon: LucideIcons.tag),
-                ],
-                const SizedBox(height: 10),
-                for (final (text, on) in points)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(on ? LucideIcons.check : LucideIcons.x,
-                            size: 16,
-                            color: on ? _green : const Color(0xff94a3b8)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(text,
-                              style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: on ? const Color(0xff334155) : const Color(0xff94a3b8))),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _change(() => _tier = tier),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(padding: const EdgeInsets.only(top: 2), child: _RadioDot(on: selected)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(T.t(_tierName(tier)),
+                                    style: const TextStyle(
+                                        fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+                                if (current) _Tag(T.t('Current plan'), filled: false, icon: LucideIcons.badgeCheck),
+                                if (tag != null && !current) _Tag(tag, icon: LucideIcons.star),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(subtitle, style: const TextStyle(fontSize: 13, color: _muted)),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 112),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (pricePrefix != null)
+                              Text(pricePrefix, style: const TextStyle(fontSize: 11, color: _muted)),
+                            Text(price,
+                                style: const TextStyle(
+                                    fontSize: 22, fontWeight: FontWeight.w800, color: _green, height: 1.1)),
+                            Text(unit,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(fontSize: 11, color: _muted)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ?extra,
-              ],
+                  if (_yearly && yearlyNote != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, left: 34),
+                      child: _Tag(yearlyNote, filled: false, icon: LucideIcons.tag),
+                    ),
+                  const SizedBox(height: 12),
+                  for (final (text, on) in points)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 34, bottom: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 18,
+                            margin: const EdgeInsets.only(top: 1),
+                            decoration: BoxDecoration(
+                              color: on ? const Color(0xffe3f2e8) : const Color(0xfff1f5f9),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(on ? LucideIcons.check : LucideIcons.x,
+                                size: 12, color: on ? _green : const Color(0xff94a3b8)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(text,
+                                style: TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.3,
+                                    color: on ? _ink2 : const Color(0xff94a3b8))),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ?extra,
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Plan card selector: filled green with a tick when chosen.
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: on ? _green : Colors.white,
+          border: Border.all(color: on ? _green : const Color(0xffcbd5e1), width: 2),
+        ),
+        child: on ? const Icon(LucideIcons.check, size: 13, color: Colors.white) : null,
+      );
 }
 
 class _Tag extends StatelessWidget {

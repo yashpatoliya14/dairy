@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/main.dart' show appTheme;
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/widgets/plan_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+
+import 'test_theme.dart';
 
 class _SlowApi extends ApiService {
   _SlowApi() : super(baseUrl: 'http://localhost:3000');
@@ -36,7 +37,7 @@ void main() {
       'periodMonths': 1, 'renewsAt': '2027-01-01T00:00:00.000Z', 'trialEndsAt': '2026-12-29T00:00:00.000Z',
       'features': {'monthly': true, 'biweekly': false, 'weekly': false, 'daily': false, 'qr': false},
     });
-    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: c)))));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: c)))));
     await tester.ensureVisible(find.text('Change plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change plan'));
