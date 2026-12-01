@@ -102,4 +102,31 @@ void main() {
     expect(find.byType(PlanSkeleton), findsNothing);
     await tester.pumpAndSettle();
   });
+
+  for (final tier in ['starter', 'standard', 'custom']) {
+    testWidgets('Change plan on an active $tier plan opens the plans screen', (tester) async {
+      smallPhone(tester);
+      controller.plan.assignAll({
+        'status': 'active',
+        'tier': tier,
+        'customers': tier == 'starter' ? 150 : 300,
+        'features': tier == 'starter'
+            ? {'monthly': false, 'biweekly': false, 'weekly': false, 'daily': false, 'qr': false}
+            : features,
+        'quota': tier == 'starter' ? 0 : 600,
+        'used': 0,
+        'price': 150,
+        'periodMonths': 1,
+        'trialEndsAt': '2026-12-29T00:00:00.000Z',
+        'renewsAt': '2027-01-01T00:00:00.000Z',
+      });
+      await tester.pumpWidget(GetMaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+      await tester.tap(find.text('Change plan'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    });
+  }
 }

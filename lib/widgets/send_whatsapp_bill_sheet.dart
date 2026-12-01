@@ -255,6 +255,70 @@ const _monthNames = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
+/// "December 2026" in the app language.
+String billMonthLabel(DateTime d) => '${T.t(_monthNames[d.month - 1])} ${d.year}';
+
+const billTypeIcons = {
+  BillType.daily: LucideIcons.sunMedium,
+  BillType.weekly: LucideIcons.calendarDays,
+  BillType.biweekly: LucideIcons.calendarRange,
+  BillType.monthly: LucideIcons.receiptText,
+};
+const billTypeLabels = {
+  BillType.daily: 'Daily',
+  BillType.weekly: 'Weekly',
+  BillType.biweekly: 'Bi-weekly',
+  BillType.monthly: 'Monthly',
+};
+
+/// Body of POST /whatsapp/send-bill for one customer's bill.
+/// [monthToDate] is the bill month's total so far (summary 'thisMonthBill').
+Map<String, dynamic> billRequest(
+  BillType type,
+  BillFigures f, {
+  required String phone,
+  required String customerName,
+  required String lang,
+  required String monthLabel,
+  required double monthToDate,
+}) {
+  final monthly = type == BillType.monthly;
+  return {
+    'to': phone,
+    'customerName': customerName,
+    'type': type.name,
+    'language': lang,
+    'date': billDate(f.from),
+    'periodFrom': billDate(f.from),
+    'periodTo': billDate(f.to),
+    'days': [
+      for (final (d, l, amt) in f.perDay) {'date': billDayLabel(d), 'liters': l, 'amount': amt},
+    ],
+    'monthName': monthLabel,
+    'totalDays': f.days,
+    'liters': f.liters,
+    'totalLiters': f.liters,
+    'ratePerLiter': f.rate,
+    'totalAmount': f.amount,
+    'monthlyAmount': f.amount,
+    'monthToDateBill': monthToDate,
+    // Monthly: opening due (advance and payment go separately). Daily fallback template
+    // shows month-to-date + previous due, so previous due there is the rest of the balance.
+    'previousDue': monthly ? f.previousDue : _money(f.totalDue - monthToDate),
+    'advanceCredit': f.advance,
+    'paidAmount': f.paid,
+    'netPayable': f.totalDue,
+  };
+}
+
+/// WhatsApp number with country code (10 digits -> 91...), or '' when not a valid mobile.
+String billPhone(Object? raw) {
+  final d = '${raw ?? ''}'.replaceAll(RegExp(r'\D'), '');
+  final p = d.length == 10 ? '91$d' : d;
+  final ok = RegExp(r'^91[6-9]\d{9}$').hasMatch(p) || (!p.startsWith('91') && p.length >= 11 && p.length <= 15);
+  return ok ? p : '';
+}
+
 class SendWhatsAppBillSheet extends StatefulWidget {
   const SendWhatsAppBillSheet({
     super.key,
@@ -332,7 +396,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   String get _customerId => '${widget.customer['id'] ?? widget.customer['cid'] ?? ''}'.trim();
   String get _customerName => '${widget.customer['name'] ?? widget.customer['fullName'] ?? ''}'.trim();
   String get _customerNumber => '${widget.customer['uniqueNumber'] ?? widget.customer['customerNumber'] ?? ''}';
-  String get _monthLabel => '${T.t(_monthNames[_billMonth.month - 1])} ${_billMonth.year}';
+  String get _monthLabel => billMonthLabel(_billMonth);
 
   String get _phone {
     final d = '${widget.customer['phoneNumber'] ?? widget.customer['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
@@ -429,35 +493,16 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       _error = null;
       _success = null;
     });
-    final monthly = _type == BillType.monthly;
-    final monthToDate = _num(_curSummary['thisMonthBill']);
     try {
-      final res = await widget.api.sendWhatsAppBill({
-        'to': _phone,
-        'customerName': _customerName,
-        'type': _type.name,
-        'language': _lang,
-        'date': billDate(f.from),
-        'periodFrom': billDate(f.from),
-        'periodTo': billDate(f.to),
-        'days': [
-          for (final (d, l, amt) in f.perDay) {'date': billDayLabel(d), 'liters': l, 'amount': amt},
-        ],
-        'monthName': _monthLabel,
-        'totalDays': f.days,
-        'liters': f.liters,
-        'totalLiters': f.liters,
-        'ratePerLiter': f.rate,
-        'totalAmount': f.amount,
-        'monthlyAmount': f.amount,
-        'monthToDateBill': monthToDate,
-        // Monthly: opening due (advance and payment go separately). Daily fallback template
-        // shows month-to-date + previous due, so previous due there is the rest of the balance.
-        'previousDue': monthly ? f.previousDue : _money(f.totalDue - monthToDate),
-        'advanceCredit': f.advance,
-        'paidAmount': f.paid,
-        'netPayable': f.totalDue,
-      });
+      final res = await widget.api.sendWhatsAppBill(billRequest(
+        _type,
+        f,
+        phone: _phone,
+        customerName: _customerName,
+        lang: _lang,
+        monthLabel: _monthLabel,
+        monthToDate: _num(_curSummary['thisMonthBill']),
+      ));
       if (res['messageId'] == null) throw Exception(res['message'] ?? T.t('WhatsApp did not accept the message.'));
       if (mounted) setState(() => _success = T.t('Bill sent on WhatsApp.'));
     } catch (e) {
@@ -660,19 +705,6 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
     ];
   }
 
-  static const _typeIcons = {
-    BillType.daily: LucideIcons.sunMedium,
-    BillType.weekly: LucideIcons.calendarDays,
-    BillType.biweekly: LucideIcons.calendarRange,
-    BillType.monthly: LucideIcons.receiptText,
-  };
-  static const _typeLabels = {
-    BillType.daily: 'Daily',
-    BillType.weekly: 'Weekly',
-    BillType.biweekly: 'Bi-weekly',
-    BillType.monthly: 'Monthly',
-  };
-
   Widget _typePicker() => Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
@@ -704,12 +736,12 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                           : null,
                     ),
                     child: Column(children: [
-                      Icon(_typeIcons[t], size: 17, color: t == _type ? _wa : _muted),
+                      Icon(billTypeIcons[t], size: 17, color: t == _type ? _wa : _muted),
                       const SizedBox(height: 3),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          T.t(_typeLabels[t]!),
+                          T.t(billTypeLabels[t]!),
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: 12,
@@ -756,7 +788,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Icon(_typeIcons[_type], size: 16, color: _wa),
+          Icon(billTypeIcons[_type], size: 16, color: _wa),
           const SizedBox(width: 6),
           Expanded(
             child: Text(T.t('Bill details'),

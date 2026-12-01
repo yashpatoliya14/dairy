@@ -14,6 +14,7 @@ import '../services/customer_search.dart';
 import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
+import 'send_whatsapp_bill_sheet.dart';
 
 class WhatsAppMessagingScreen extends StatefulWidget {
   const WhatsAppMessagingScreen({
@@ -418,62 +419,243 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  /// Bulk "Send": ask which bill (only the kinds the plan sends), then send it.
   Future<void> _sendBulkToSelected(List<Map<String, dynamic>> eligibleList) async {
-    if (blockIfNoDailyPlan(context)) return;
     if (eligibleList.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            T.t('Please select customers with valid mobile numbers to send WhatsApp messages.'),
-          ),
-          backgroundColor: Colors.amber.shade900,
-        ),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(T.t('Please select customers with valid mobile numbers to send WhatsApp messages.')),
+        backgroundColor: Colors.amber.shade900,
+      ));
+      return;
+    }
+    final kinds = [for (final k in apiBillKinds()) BillType.values.byName(k)];
+    if (kinds.isEmpty) {
+      showUpgradePlanDialog(
+        context,
+        title: T.t('WhatsApp messages not in your plan'),
+        body: T.t('Your plan does not send WhatsApp messages. Upgrade your plan to send bills to all customers at once.'),
       );
       return;
     }
+    final type = await _pickBulkBillType(eligibleList.length, kinds);
+    if (type == null || !mounted) return;
+    if (type == BillType.daily) {
+      await _sendBulkDaily(eligibleList);
+    } else {
+      await _sendBulkBills(type, eligibleList);
+    }
+  }
 
-    final confirmed = await showDialog<bool>(
+  /// Dialog: one tile per bill kind; kinds outside the plan are locked and lead to Choose a plan.
+  Future<BillType?> _pickBulkBillType(int count, List<BillType> allowed) {
+    var picked = allowed.first;
+    const green = Color(0xff2d7a55);
+    return showDialog<BillType>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                T.t('Send WhatsApp Messages'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(T.t('Send WhatsApp Messages'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${T.t('Which bill do you want to send to')} $count ${T.t('customers')}?'),
+                const SizedBox(height: 10),
+                for (final t in BillType.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _bulkTypeTile(
+                      t,
+                      locked: !allowed.contains(t),
+                      selected: t == picked,
+                      onTap: () {
+                        if (allowed.contains(t)) {
+                          setLocal(() => picked = t);
+                        } else {
+                          Navigator.of(dialogCtx).pop();
+                          showUpgradePlanDialog(
+                            context,
+                            title: '${T.t(billTypeLabels[t]!)}: ${T.t('not in your plan')}',
+                            body: T.t('Upgrade your plan in Settings to send this bill to your customers.'),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              tooltip: T.t('Close'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => Navigator.of(dialogCtx).pop(false),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: Text(T.t('Cancel')),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(dialogCtx).pop(picked),
+              icon: const Icon(LucideIcons.send, size: 16),
+              label: Text(T.t('Send Now')),
+              style: FilledButton.styleFrom(backgroundColor: green),
             ),
           ],
         ),
-        content: Text(
-          '${T.t('Send milk delivery messages to')} ${eligibleList.length} ${T.t('customers via WhatsApp Business API?')}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            icon: const Icon(LucideIcons.send, size: 16),
-            label: Text(T.t('Send Now')),
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xff2d7a55)),
-          ),
-        ],
       ),
     );
+  }
 
-    if (confirmed != true || !mounted) return;
+  static const _bulkTypeHints = {
+    BillType.daily: "Today's milk entry",
+    BillType.weekly: 'Last 7 days, day by day',
+    BillType.biweekly: 'Last 15 days, day by day',
+    BillType.monthly: 'Full month bill with balance due',
+  };
+
+  Widget _bulkTypeTile(BillType t,
+      {required bool locked, required bool selected, required VoidCallback onTap}) {
+    const green = Color(0xff2d7a55);
+    final color = locked ? Colors.grey.shade500 : (selected ? green : const Color(0xff334155));
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xffe8f5e9) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: selected ? green : const Color(0xffe2e8f0), width: selected ? 1.5 : 1),
+          ),
+          child: Row(children: [
+            Icon(billTypeIcons[t], size: 20, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(T.t(billTypeLabels[t]!),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: color)),
+                Text(locked ? T.t('Not in your plan. Tap to upgrade.') : T.t(_bulkTypeHints[t]!),
+                    style: TextStyle(fontSize: 12, color: locked ? Colors.grey.shade500 : const Color(0xff64748b))),
+              ]),
+            ),
+            Icon(
+              locked
+                  ? LucideIcons.lock
+                  : selected
+                      ? LucideIcons.circleCheck
+                      : LucideIcons.circle,
+              size: 18,
+              color: color,
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Weekly / bi-weekly / monthly to each selected customer, 4 at a time. The window ends on
+  /// the selected date (monthly = its whole month). Keeps going if the user leaves the screen.
+  Future<void> _sendBulkBills(BillType type, List<Map<String, dynamic>> items) async {
+    final day = _selectedDate;
+    final lang = Get.isRegistered<AppLanguageController>()
+        ? Get.find<AppLanguageController>().language.value
+        : 'en';
+    final monthLabel = billMonthLabel(day);
+    var sent = 0, failed = 0, skipped = 0;
+    String? planBlock;
+    setState(() {
+      _bulkSending = true;
+      _selectedCustomerIds.clear();
+      _selectionMode = false;
+      _activeJobTotal = items.length;
+      _activeJobSent = 0;
+      _activeJobFailed = 0;
+      _activeJobStatus = 'processing';
+    });
+
+    Future<void> sendOne(Map<String, dynamic> item) async {
+      if (planBlock != null) return;
+      final c = item['customer'] as Map? ?? {};
+      final id = '${c['id'] ?? ''}';
+      final phone = billPhone(c['phoneNumber']);
+      if (id.isEmpty || phone.isEmpty) {
+        skipped++;
+        return;
+      }
+      try {
+        final r = await Future.wait([
+          widget.api.getCustomerBillSummary(customerId: id, year: day.year, month: day.month),
+          widget.api.getMilkEntriesForMonth(id, year: day.year, month: day.month),
+        ]);
+        final entries = (r[1]['entries'] as List? ?? const []).whereType<Map>().toList();
+        final f = billFigures(type, day, entries, r[0]);
+        // Stale ledger or nothing in the period: skip rather than send a wrong or empty bill.
+        if (r[0].isEmpty || !f.matchesLedger || !f.hasEntries) {
+          skipped++;
+          return;
+        }
+        final res = await widget.api.sendWhatsAppBill(billRequest(
+          type,
+          f,
+          phone: phone,
+          customerName: '${c['name'] ?? ''}'.trim(),
+          lang: lang,
+          monthLabel: monthLabel,
+          monthToDate: (r[0]['thisMonthBill'] as num?)?.toDouble() ?? 0,
+        ));
+        if (res['messageId'] == null) throw Exception('not accepted');
+        sent++;
+      } on ApiException catch (e) {
+        // Plan ended or quota used up: every other send would fail the same way.
+        if (e.statusCode == 403) {
+          planBlock = e.message;
+        } else {
+          failed++;
+        }
+      } catch (_) {
+        failed++;
+      }
+      if (mounted) {
+        setState(() {
+          _activeJobSent = sent;
+          _activeJobFailed = failed + skipped;
+        });
+      }
+    }
+
+    for (var i = 0; i < items.length && planBlock == null; i += 4) {
+      await Future.wait(items.skip(i).take(4).map(sendOne));
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _bulkSending = false;
+      _activeJobStatus = null;
+    });
+    if (planBlock != null) {
+      showUpgradePlanDialog(context, title: T.t('Upgrade your plan'), body: planBlock!);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text([
+        '${T.t('Bulk messages finished')}: $sent ${T.t('sent')}',
+        if (failed > 0) '$failed ${T.t('failed')}',
+        if (skipped > 0) '$skipped ${T.t('skipped (no entries or no mobile number)')}',
+      ].join(' · ')),
+      backgroundColor: sent == 0 && (failed > 0 || planBlock != null)
+          ? Colors.red.shade700
+          : failed > 0
+              ? Colors.orange.shade800
+              : const Color(0xff2d7a55),
+      duration: const Duration(seconds: 5),
+    ));
+  }
+
+  /// Daily messages through the server bulk job (it skips customers with no entry that day).
+  Future<void> _sendBulkDaily(List<Map<String, dynamic>> eligibleList) async {
+    if (blockIfNoDailyPlan(context)) return;
 
     setState(() {
       _bulkSending = true;

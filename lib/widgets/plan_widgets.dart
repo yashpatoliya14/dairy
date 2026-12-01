@@ -36,13 +36,22 @@ bool blockIfNoDailyPlan(BuildContext context) {
       Get.find<DashboardController>().dailyMessagesAllowed) {
     return false;
   }
+  showUpgradePlanDialog(
+    context,
+    title: T.t('Daily messages not in your plan'),
+    body: T.t('Your plan includes monthly bills only. Upgrade your plan to send daily messages.'),
+  );
+  return true;
+}
+
+/// "Not in your plan" dialog whose main button opens Settings > Choose a plan.
+void showUpgradePlanDialog(BuildContext context, {required String title, required String body}) {
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       icon: const Icon(LucideIcons.messageSquareOff, color: _green),
-      title: Text(T.t('Daily messages not in your plan')),
-      content: Text(T.t(
-          'Your plan includes monthly bills only. Upgrade your plan to send daily messages.')),
+      title: Text(title),
+      content: Text(body),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx), child: Text(T.t('Close'))),
@@ -57,7 +66,6 @@ bool blockIfNoDailyPlan(BuildContext context) {
       ],
     ),
   );
-  return true;
 }
 
 /// Settings card: current plan, price, renewal, included messages and quota used this month.

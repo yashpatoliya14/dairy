@@ -67,24 +67,36 @@ class _PlansScreenState extends State<PlansScreen> {
       _daily = start['daily'] == true;
       _qr = start['qr'] == true;
     }
+    // Payment setup must never stop the plans from showing: without it, Pay shows a message.
     if (!kIsWeb) {
-      _razorpay = Razorpay()
-        ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _onSuccess)
-        ..on(Razorpay.EVENT_PAYMENT_ERROR, _onError)
-        ..on(Razorpay.EVENT_EXTERNAL_WALLET, (_) {});
+      try {
+        _razorpay = Razorpay()
+          ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _onSuccess)
+          ..on(Razorpay.EVENT_PAYMENT_ERROR, _onError)
+          ..on(Razorpay.EVENT_EXTERNAL_WALLET, (_) {});
+      } catch (e) {
+        debugPrint('Razorpay setup failed: $e');
+        _razorpay = null;
+      }
     }
     _refreshQuote();
     // Warm the prices one tap away, so switching plan or period shows a price at once.
-    for (final s in [
-      for (final t in ['starter', 'standard'])
-        if (t != _tier) {'tier': t, 'periodMonths': _yearly ? 12 : 1, 'weekly': false},
-      {..._selection, 'periodMonths': _yearly ? 1 : 12},
-    ]) {
-      if (_api.cachedPlanQuote(s) == null) {
-        unawaited(_api.planQuote(s).then((_) {}, onError: (_) {}));
+    try {
+      for (final s in [
+        for (final t in ['starter', 'standard'])
+          if (t != _tier) {'tier': t, 'periodMonths': _yearly ? 12 : 1, 'weekly': false},
+        {..._selection, 'periodMonths': _yearly ? 1 : 12},
+      ]) {
+        if (_api.cachedPlanQuote(s) == null) {
+          unawaited(_api.planQuote(s).then((_) {}, onError: (_) {}));
+        }
       }
+    } catch (e) {
+      debugPrint('Plan price warm-up failed: $e');
     }
   }
+
+  final _handledPayments = <String>{}; // Razorpay can deliver one result twice (resync)
 
   @override
   void dispose() {
@@ -170,6 +182,7 @@ class _PlansScreenState extends State<PlansScreen> {
   }
 
   Future<void> _onSuccess(PaymentSuccessResponse r) async {
+    if (!_handledPayments.add(r.paymentId ?? '')) return;
     // One loader from "payment done" until the new plan is on screen; no gap between steps.
     DairyMilkLoadingService.show(message: 'Activating your plan...');
     try {
