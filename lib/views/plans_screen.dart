@@ -417,6 +417,9 @@ class _PlansScreenState extends State<PlansScreen> {
                       label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
                       style: FilledButton.styleFrom(
                         backgroundColor: _green,
+                        // The app theme's minimumSize is full width (Size.fromHeight); inside this
+                        // Row that is infinite and breaks layout, which release builds show as a blank page.
+                        minimumSize: const Size(0, 48),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 20, vertical: 14),
                         shape: RoundedRectangleBorder(
@@ -503,12 +506,15 @@ class _PlansScreenState extends State<PlansScreen> {
               children: [
                 Row(
                   children: [
-                    Text(T.t(_tierName(tier)),
-                        style: const TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+                    Flexible(
+                      child: Text(T.t(_tierName(tier)),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+                    ),
                     const SizedBox(width: 8),
-                    if (current) _Tag(T.t('Current plan'), filled: false),
-                    if (tag != null && !current) _Tag(tag),
+                    if (current) Flexible(child: _Tag(T.t('Current plan'), filled: false)),
+                    if (tag != null && !current) Flexible(child: _Tag(tag)),
                     const Spacer(),
                     Icon(
                         selected ? LucideIcons.circleCheck : LucideIcons.circle,
@@ -587,11 +593,14 @@ class _Tag extends StatelessWidget {
               Icon(icon, size: 12, color: filled ? Colors.white : _green),
               const SizedBox(width: 4),
             ],
-            Text(text,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: filled ? Colors.white : _green)),
+            Flexible(
+              child: Text(text,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: filled ? Colors.white : _green)),
+            ),
           ],
         ),
       );

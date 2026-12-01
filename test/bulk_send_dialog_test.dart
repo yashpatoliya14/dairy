@@ -1,4 +1,5 @@
 import 'package:dairy/controllers/dashboard_controller.dart';
+import 'package:dairy/main.dart' show appTheme;
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/views/plans_screen.dart';
 import 'package:dairy/widgets/send_whatsapp_bill_sheet.dart';
@@ -89,7 +90,7 @@ void main() {
     tester.view.physicalSize = const Size(400 * 3, 860 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(GetMaterialApp(home: WhatsAppMessagingScreen(api: api)));
+    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: WhatsAppMessagingScreen(api: api)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();

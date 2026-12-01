@@ -170,27 +170,9 @@ TextTheme _buildTextTheme(String language) {
   );
 }
 
-class DairyApp extends StatelessWidget {
-  const DairyApp({super.key});
-
-  static final api = ApiService();
-
-  @override
-  Widget build(BuildContext context) {
-    final appController = Get.put(
-      AppController(api, authPageBuilder: (api) => AuthPage(api: api)),
-      permanent: true,
-    );
-    final languageController = Get.put(
-      AppLanguageController(),
-      permanent: true,
-    );
-    return Obx(() {
-      final currentLang = languageController.language.value;
-      return GetMaterialApp(
-        title: 'Dairy Desk',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
+/// The app theme, shared with widget tests so they lay out like the real app
+/// (e.g. FilledButton's full-width minimum size).
+ThemeData appTheme(String currentLang) => ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xff2d7a55),
             primary: const Color(0xff1b4d36),
@@ -288,7 +270,29 @@ class DairyApp extends StatelessWidget {
             ),
           ),
           useMaterial3: true,
-        ),
+        );
+
+class DairyApp extends StatelessWidget {
+  const DairyApp({super.key});
+
+  static final api = ApiService();
+
+  @override
+  Widget build(BuildContext context) {
+    final appController = Get.put(
+      AppController(api, authPageBuilder: (api) => AuthPage(api: api)),
+      permanent: true,
+    );
+    final languageController = Get.put(
+      AppLanguageController(),
+      permanent: true,
+    );
+    return Obx(() {
+      final currentLang = languageController.language.value;
+      return GetMaterialApp(
+        title: 'Dairy Desk',
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(currentLang),
         defaultTransition: Transition.cupertino,
         // Text scale capped at 1.3x, the size test/responsive_test.dart verifies on a 320dp phone.
         builder: (context, child) => MediaQuery.withClampedTextScaling(

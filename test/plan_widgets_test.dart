@@ -1,4 +1,5 @@
 import 'package:dairy/controllers/dashboard_controller.dart';
+import 'package:dairy/main.dart' show appTheme;
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/views/plans_screen.dart';
 import 'package:dairy/widgets/plan_widgets.dart';
@@ -62,6 +63,7 @@ void main() {
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
       await tester.pumpWidget(GetMaterialApp(
+          theme: appTheme('en'),
           home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
 
       expect(find.text(expected), findsOneWidget);
@@ -75,7 +77,7 @@ void main() {
   testWidgets('plans screen opens on the current plan and shows the quote', (tester) async {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'periodMonths': 12, 'features': features});
-    await tester.pumpWidget(GetMaterialApp(home: PlansScreen(controller: controller)));
+    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
@@ -86,7 +88,7 @@ void main() {
   });
 
   testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
-    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: PlanDetailsCard(controller: controller))));
+    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: Scaffold(body: PlanDetailsCard(controller: controller))));
     expect(find.byType(PlanSkeleton), findsOneWidget);
   });
 
@@ -94,7 +96,7 @@ void main() {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'trial', 'tier': null, 'features': features});
     await controller.api.planQuote(controller.currentPlanSelection); // what app start does
-    await tester.pumpWidget(GetMaterialApp(home: PlansScreen(controller: controller)));
+    await tester.pumpWidget(GetMaterialApp(theme: appTheme('en'), home: PlansScreen(controller: controller)));
     await tester.pump(); // first frame only: no waiting on the network
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
@@ -121,7 +123,10 @@ void main() {
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
       await tester.pumpWidget(GetMaterialApp(
+          theme: appTheme('en'),
           home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+      await tester.ensureVisible(find.text('Change plan'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Change plan'));
       await tester.pumpAndSettle();
 
