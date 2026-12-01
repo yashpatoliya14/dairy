@@ -90,8 +90,8 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.10';
-  static const int currentBuildNumber = 72;
+  static const String currentVersion = '1.1.11';
+  static const int currentBuildNumber = 73;
 
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;

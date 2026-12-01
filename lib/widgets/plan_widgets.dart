@@ -5,12 +5,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
 import '../views/plans_screen.dart';
-import 'support_bottom_sheet.dart';
 
-void _contactToUpgrade(BuildContext context) => SupportHelper.openWhatsApp(
-      context: context,
-      message: 'Hi, I want to upgrade my Dairy app plan.',
-    );
+const _green = Color(0xff2d7a55);
+const _ink = Color(0xff1f2937);
+const _muted = Color(0xff64748b);
+const _line = Color(0xffe2e8f0);
+
+void _openPlans() =>
+    Get.to(() => PlansScreen(controller: Get.find<DashboardController>()));
+
+String _date(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
 /// Shows the upgrade dialog and returns true when the plan has no daily messages.
 bool blockIfNoDailyPlan(BuildContext context) {
@@ -21,18 +25,20 @@ bool blockIfNoDailyPlan(BuildContext context) {
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      icon: const Icon(LucideIcons.messageSquareOff, color: _green),
       title: Text(T.t('Daily messages not in your plan')),
       content: Text(T.t(
-          'Your plan includes monthly bills only. Contact us to upgrade your plan for daily messages.')),
+          'Your plan includes monthly bills only. Upgrade your plan to send daily messages.')),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx), child: Text(T.t('Close'))),
         FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _green),
           onPressed: () {
             Navigator.pop(ctx);
-            _contactToUpgrade(context);
+            _openPlans();
           },
-          child: Text(T.t('Contact to upgrade')),
+          child: Text(T.t('See plans')),
         ),
       ],
     ),
@@ -40,7 +46,7 @@ bool blockIfNoDailyPlan(BuildContext context) {
   return true;
 }
 
-/// Settings card: current plan, included messages and quota used this month.
+/// Settings card: current plan, price, renewal, included messages and quota used this month.
 class PlanDetailsCard extends StatelessWidget {
   const PlanDetailsCard({super.key, required this.controller});
 
@@ -51,112 +57,252 @@ class PlanDetailsCard extends StatelessWidget {
         final plan = controller.plan;
         if (plan.isEmpty) return const SizedBox.shrink();
         final status = '${plan['status']}';
-        final features = Map<String, dynamic>.from(plan['features'] as Map? ?? {});
+        final features =
+            Map<String, dynamic>.from(plan['features'] as Map? ?? {});
         final quota = (plan['quota'] as num?)?.toInt() ?? 0;
         final used = (plan['used'] as num?)?.toInt() ?? 0;
-        final trialEnds = DateTime.tryParse('${plan['trialEndsAt']}')?.toLocal();
-        final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ?? 'Custom';
-        final title = status == 'active'
-            ? '${T.t(tier)} ${T.t('Plan')}: ${plan['customers']} ${T.t('customers')}'
-            : status == 'trial'
-                ? T.t('Free trial (all features)')
-                : T.t('Free trial ended');
-        final subtitle = status == 'trial' && trialEnds != null
-            ? '${T.t('Free till')} ${trialEnds.day}/${trialEnds.month}/${trialEnds.year}'
-            : status == 'expired'
-                ? T.t('WhatsApp messages are paused. Contact us to choose a plan.')
-                : null;
-        const labels = {
-          'monthly': 'Monthly bill',
-          'biweekly': 'Bi-weekly bill',
-          'weekly': 'Weekly bill',
-          'daily': 'Daily message',
-          'qr': 'QR on monthly statement',
+        final trialEnds =
+            DateTime.tryParse('${plan['trialEndsAt']}')?.toLocal();
+        final renews = DateTime.tryParse('${plan['renewsAt']}')?.toLocal();
+        final price = (plan['price'] as num?)?.round() ?? 0;
+        final yearly = plan['periodMonths'] == 12;
+        final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ??
+            'Custom';
+
+        final (Color tone, Color soft, IconData icon, String title, String pill) =
+            switch (status) {
+          'active' => (
+              _green,
+              const Color(0xffe8f5e9),
+              LucideIcons.crown,
+              '${T.t(tier)} ${T.t('Plan')}',
+              T.t('Active'),
+            ),
+          'trial' => (
+              const Color(0xffb45309),
+              const Color(0xfffef3c7),
+              LucideIcons.sparkles,
+              T.t('Free trial (all features)'),
+              T.t('Trial'),
+            ),
+          _ => (
+              Colors.red.shade700,
+              const Color(0xfffee2e2),
+              LucideIcons.circleAlert,
+              T.t('Free trial ended'),
+              T.t('Expired'),
+            ),
         };
+
+        final daysLeft = trialEnds == null
+            ? null
+            : (trialEnds.difference(DateTime.now()).inHours / 24).ceil();
+        final lines = <String>[
+          if (status == 'active') ...[
+            '₹$price ${T.t('/ month')}${yearly ? ' · ${T.t('billed yearly')}' : ''}'
+                ' · ${plan['customers']} ${T.t('customers')}',
+            if (renews != null) '${T.t('Renews on')} ${_date(renews)}',
+          ],
+          if (status == 'trial' && trialEnds != null)
+            '${daysLeft! <= 1 ? T.t('Last day') : '$daysLeft ${T.t('days left')}'}'
+                ' · ${T.t('Free till')} ${_date(trialEnds)}',
+          if (status == 'expired')
+            T.t('WhatsApp messages are paused. Choose a plan to start again.'),
+        ];
+
+        final ratio = quota == 0 ? 1.0 : (used / quota).clamp(0, 1).toDouble();
+        final barColor = used >= quota
+            ? Colors.red.shade600
+            : ratio >= 0.8
+                ? const Color(0xffd97706)
+                : _green;
+        final left = quota - used;
 
         return Card(
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xffe2e8f0)),
-          ),
+          clipBehavior: Clip.antiAlias,
           color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: Color(0xff1f2937))),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 4),
-                  Text(subtitle,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: _line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: soft,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: Colors.white,
+                      child: Icon(icon, color: tone, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16,
+                                  color: _ink)),
+                          for (final l in lines)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(l,
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: status == 'expired'
+                                          ? tone
+                                          : _muted)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: tone,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(pill,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(LucideIcons.messageCircle,
+                            size: 16, color: _muted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(T.t('WhatsApp messages this month'),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600)),
+                        ),
+                        Text('$used / $quota',
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _ink)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                      color: barColor,
+                      backgroundColor: _line,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      left > 0
+                          ? '$left ${T.t('messages left')}'
+                          : T.t('Limit reached. Upgrade your plan to send more.'),
                       style: TextStyle(
                           fontSize: 12,
-                          color: status == 'expired'
-                              ? Colors.red.shade700
-                              : const Color(0xff64748b))),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  '${T.t('WhatsApp messages this month')}: $used / $quota',
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
+                          color: left > 0 ? _muted : Colors.red.shade700),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(T.t('Messages in your plan'),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _muted)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      // Included first, so what the user has is read first.
+                      children: [true, false]
+                          .expand((wanted) => _labels.entries
+                              .where((e) => (features[e.key] == true) == wanted)
+                              .map((e) => _FeatureChip(T.t(e.value), on: wanted)))
+                          .toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _openPlans,
+                        icon: Icon(
+                            status == 'active'
+                                ? LucideIcons.arrowUpDown
+                                : LucideIcons.creditCard,
+                            size: 18),
+                        label: Text(T.t(status == 'active'
+                            ? 'Change plan'
+                            : 'Choose a plan')),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _green,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(
-                  value: quota == 0 ? 1 : (used / quota).clamp(0, 1).toDouble(),
-                  minHeight: 6,
-                  borderRadius: BorderRadius.circular(6),
-                  color: used >= quota
-                      ? Colors.red.shade600
-                      : const Color(0xff2d7a55),
-                  backgroundColor: const Color(0xffe2e8f0),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: labels.entries.map((e) {
-                    final on = features[e.key] == true;
-                    return Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(on ? LucideIcons.check : LucideIcons.x,
-                          size: 14,
-                          color: on
-                              ? const Color(0xff2d7a55)
-                              : const Color(0xff94a3b8)),
-                      label: Text(T.t(e.value),
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: on
-                                  ? const Color(0xff1f2937)
-                                  : const Color(0xff94a3b8))),
-                      backgroundColor: on
-                          ? const Color(0xffe8f5e9)
-                          : const Color(0xfff1f5f9),
-                      side: BorderSide.none,
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () =>
-                        Get.to(() => PlansScreen(controller: controller)),
-                    icon: const Icon(LucideIcons.creditCard, size: 18),
-                    label: Text(T.t(status == 'active' ? 'Change plan' : 'Choose a plan')),
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xff2d7a55)),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       });
+
+  static const _labels = {
+    'monthly': 'Monthly bill',
+    'biweekly': 'Bi-weekly bill',
+    'weekly': 'Weekly bill',
+    'daily': 'Daily message',
+    'qr': 'QR on monthly statement',
+  };
+}
+
+class _FeatureChip extends StatelessWidget {
+  const _FeatureChip(this.label, {required this.on});
+
+  final String label;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xffe8f5e9) : const Color(0xfff8fafc),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+              color: on ? const Color(0xffbbdfc8) : const Color(0xffe2e8f0)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(on ? LucideIcons.check : LucideIcons.x,
+                size: 14, color: on ? _green : const Color(0xff94a3b8)),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(label,
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: on ? _ink : const Color(0xff94a3b8),
+                      decoration: on ? null : TextDecoration.lineThrough)),
+            ),
+          ],
+        ),
+      );
 }
