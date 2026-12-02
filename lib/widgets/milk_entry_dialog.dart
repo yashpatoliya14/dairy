@@ -61,10 +61,13 @@ class _SaveResult {
 }
 
 class _ItemRow {
-  final name = TextEditingController();
+  // Starts as "Other" so a price alone is enough; tapping selects it so typing replaces it.
+  final name = TextEditingController(text: T.t('Other'));
   final amount = TextEditingController();
   double get value => double.tryParse(amount.text.trim()) ?? 0;
-  bool get isBlank => name.text.trim().isEmpty && amount.text.trim().isEmpty;
+  bool get hasDefaultName => name.text.trim().isEmpty || name.text.trim() == T.t('Other');
+  bool get isBlank => hasDefaultName && amount.text.trim().isEmpty;
+  String get itemName => name.text.trim().isEmpty ? T.t('Other') : name.text.trim();
   void dispose() {
     name.dispose();
     amount.dispose();
@@ -151,7 +154,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
             mode: widget.existingLiters > 0 ? _mode : 'replace',
             date: widget.date),
       for (final i in items)
-        c.saveOtherItem(widget.customerId, i.name.text.trim(), i.value, date: widget.date),
+        c.saveOtherItem(widget.customerId, i.itemName, i.value, date: widget.date),
     ]);
     if (!mounted) return;
 
@@ -281,7 +284,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                       _sectionLabel(_mode == 'add' ? T.t('Liters to add') : T.t('New total liters')),
                       Row(
                         children: [
-                          _stepButton(Icons.remove, _liters > 0 ? () => _setLiters(_liters - 0.25) : null),
+                          _stepButton(Icons.remove, _liters > 0 ? () => _setLiters(_liters - 0.5) : null),
                           const SizedBox(width: 10),
                           Expanded(
                             child: TextFormField(
@@ -298,7 +301,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          _stepButton(Icons.add, () => _setLiters(_liters + 0.25)),
+                          _stepButton(Icons.add, () => _setLiters(_liters + 0.5)),
                         ],
                       ),
                       const SizedBox(height: 16),
@@ -446,11 +449,12 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 120,
                       decoration: _boxDecoration(hint: T.t('e.g. Ghee')),
+                      onTap: () {
+                        if (item.name.text == T.t('Other')) {
+                          item.name.selection = TextSelection(baseOffset: 0, extentOffset: item.name.text.length);
+                        }
+                      },
                       onChanged: (_) => setState(() {}),
-                      validator: (val) =>
-                          item.amount.text.trim().isNotEmpty && (val == null || val.trim().isEmpty)
-                              ? T.t('Required')
-                              : null,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -463,7 +467,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                       onChanged: (_) => setState(() {}),
                       validator: (val) {
                         final text = val?.trim() ?? '';
-                        if (text.isEmpty) return item.name.text.trim().isNotEmpty ? T.t('Required') : null;
+                        if (text.isEmpty) return item.hasDefaultName ? null : T.t('Required');
                         final parsed = double.tryParse(text);
                         return parsed == null || parsed <= 0 ? T.t('Invalid number') : null;
                       },
