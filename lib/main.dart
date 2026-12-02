@@ -1,4 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -4642,8 +4644,69 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   String selectedCountryCode = '+91';
   String channel = 'whatsapp';
   bool busy = false;
+  final nameFocus = FocusNode();
+  // (name, number) pairs from the phone book; null until loaded or if access is denied.
+  List<(String, String)>? _contacts;
+  bool _contactsRequested = false;
 
   bool get isEdit => widget.customer != null;
+
+  /// Asks for contacts access the first time the name field is focused,
+  /// so typing a name can suggest matching phone-book entries.
+  Future<void> _loadContacts() async {
+    if (_contactsRequested || isEdit || kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    _contactsRequested = true;
+    try {
+      final status =
+          await FlutterContacts.permissions.request(PermissionType.read);
+      if (status != PermissionStatus.granted &&
+          status != PermissionStatus.limited) {
+        return;
+      }
+      final all = await FlutterContacts.getAll(
+        properties: {ContactProperty.phone},
+      );
+      final seen = <String>{};
+      final list = <(String, String)>[
+        for (final c in all)
+          for (final p in c.phones)
+            if ((c.displayName ?? '').trim().isNotEmpty &&
+                seen.add(
+                  '${c.displayName}|${p.number.replaceAll(RegExp(r'\D'), '')}',
+                ))
+              (c.displayName!.trim(), p.number),
+      ];
+      if (mounted) setState(() => _contacts = list);
+    } catch (_) {
+      // Contacts are only a typing shortcut; the form works without them.
+    }
+  }
+
+  Iterable<(String, String)> _matchContacts(String text) {
+    final q = text.trim().toLowerCase();
+    if (q.length < 2 || _contacts == null) return const [];
+    final qDigits = q.replaceAll(RegExp(r'\D'), '');
+    return _contacts!
+        .where(
+          (c) =>
+              c.$1.toLowerCase().contains(q) ||
+              (qDigits.length >= 3 &&
+                  c.$2.replaceAll(RegExp(r'\D'), '').contains(qDigits)),
+        )
+        .take(20);
+  }
+
+  void _fillFromContact((String, String) contact) {
+    final parsed = contactPhoneToForm(contact.$2);
+    setState(() {
+      selectedCountryCode = parsed.$1;
+      phone.text = parsed.$2;
+    });
+  }
 
   @override
   void initState() {
@@ -4652,6 +4715,9 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
     name = TextEditingController(text: c == null ? '' : '${c['name'] ?? ''}');
     liters = TextEditingController(text: _formatNumber(widget.defaultLiters));
     price = TextEditingController(text: _formatNumber(widget.defaultPrice));
+    nameFocus.addListener(() {
+      if (nameFocus.hasFocus) _loadContacts();
+    });
     final parsed = parseCustomerPhone(c == null ? '' : '${c['phoneNumber'] ?? ''}');
     selectedCountryCode = parsed.$1;
     phone = TextEditingController(
@@ -4662,6 +4728,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   @override
   void dispose() {
     name.dispose();
+    nameFocus.dispose();
     liters.dispose();
     price.dispose();
     phone.dispose();
@@ -4796,12 +4863,59 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           _section(T.t('Contact'), Icons.badge_outlined, [
-          TextFormField(
-            controller: name,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: _field(T.t('Full name'), icon: Icons.person_outline),
-            validator: _required,
+          // Typing a name suggests phone contacts; picking one fills name + phone.
+          RawAutocomplete<(String, String)>(
+            textEditingController: name,
+            focusNode: nameFocus,
+            optionsBuilder: (value) => _matchContacts(value.text),
+            displayStringForOption: (c) => c.$1,
+            onSelected: _fillFromContact,
+            fieldViewBuilder: (context, controller, focusNode, _) =>
+                TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration:
+                      _field(T.t('Full name'), icon: Icons.person_outline),
+                  validator: _required,
+                ),
+            optionsViewBuilder: (context, onSelected, options) => Align(
+              alignment: Alignment.topLeft,
+              child: Material(
+                elevation: 4,
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: 260,
+                    maxWidth: MediaQuery.sizeOf(context).width - 64,
+                  ),
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    children: [
+                      for (final c in options)
+                        ListTile(
+                          dense: true,
+                          leading: const CircleAvatar(
+                            radius: 16,
+                            backgroundColor: Color(0xffe6f2ec),
+                            child: Icon(Icons.person, size: 18, color: _brand),
+                          ),
+                          title: Text(
+                            c.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(c.$2),
+                          onTap: () => onSelected(c),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           TextFormField(
@@ -5170,6 +5284,19 @@ String buildCustomerPhoneNumber(String rawPhone, String countryCode) {
   }
 
   return ('', clean);
+}
+
+/// Splits a phone-book number ("+91 98765-43210", "098765 43210") into the
+/// add-customer form's (country code, number field) values.
+(String, String) contactPhoneToForm(String number) {
+  final raw = number.replaceAll(RegExp(r'[^\d+]'), '');
+  var parsed = parseCustomerPhone(raw);
+  // Numbers saved without a country code are local Indian numbers.
+  if (parsed.$1.isEmpty && !raw.startsWith('+')) parsed = ('+91', raw);
+  return (
+    parsed.$1,
+    parsed.$1 == '+91' ? toIndianMobile(parsed.$2) : parsed.$2,
+  );
 }
 
 String? _validateCustomerPhone(
