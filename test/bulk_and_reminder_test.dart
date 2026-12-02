@@ -137,11 +137,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Default is 2 slots -> 2/7 badge
-      expect(find.text('2/7'), findsOneWidget);
+      // Default is 4 slots -> 4/7 badge
+      expect(find.text('4/7'), findsOneWidget);
 
-      // Add 5 more slots -> reaches 7/7
-      for (int i = 0; i < 5; i++) {
+      // Add 3 more slots -> reaches 7/7
+      for (int i = 0; i < 3; i++) {
         await tester.tap(find.text('Add Another Reminder'));
         await tester.pumpAndSettle();
       }

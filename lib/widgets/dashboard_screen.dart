@@ -277,15 +277,15 @@ class DashboardScreen extends StatelessWidget {
                       child: _buildMetricCard(
                         icon: LucideIcons.messageCircle,
                         iconBg: controller.todayFailedCount.value > 0 &&
-                                (controller.todaySentCount.value + controller.todayOpenedCount.value == 0)
+                                (controller.notifiedCount == 0)
                             ? const Color(0xfffee2e2)
                             : const Color(0xffdcfce7),
                         iconColor: controller.todayFailedCount.value > 0 &&
-                                (controller.todaySentCount.value + controller.todayOpenedCount.value == 0)
+                                (controller.notifiedCount == 0)
                             ? const Color(0xffdc2626)
                             : const Color(0xff16a34a),
                         title: T.t('Messages'),
-                        value: '${controller.todaySentCount.value + controller.todayOpenedCount.value} ${T.t("Notified")}',
+                        value: '${controller.notifiedCount} ${T.t("Notified")}',
                         showTapArrow: true,
                       ),
                     ),

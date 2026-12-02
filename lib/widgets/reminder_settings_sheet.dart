@@ -71,6 +71,7 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
       setState(() {
         slot.hour = picked.hour;
         slot.minute = picked.minute;
+        slot.type = reminderTypeForHour(picked.hour); // still changeable from the dropdown
       });
     }
   }
@@ -93,7 +94,7 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
           id: 'slot_${DateTime.now().millisecondsSinceEpoch}',
           hour: 18,
           minute: 0,
-          type: 'check_ledger',
+          type: reminderTypeForHour(18),
           isEnabled: true,
         ),
       );

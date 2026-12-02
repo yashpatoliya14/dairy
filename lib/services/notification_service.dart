@@ -25,29 +25,46 @@ class ReminderTypeInfo {
 const List<ReminderTypeInfo> kReminderTypes = [
   ReminderTypeInfo(
     id: 'whatsapp_messages',
-    label: 'ગ્રાહકોને WhatsApp મેસેજ મોકલો 💬',
-    notificationTitle: 'દૂધનો હિસાબ અને WhatsApp મેસેજ 🥛',
+    label: 'રાત: દૈનિક મેસેજ મોકલો / બિલ ચેક કરો 💬',
+    notificationTitle: 'દૈનિક મેસેજ મોકલો 💬',
     notificationBody:
-        'ભાઈ તમારે WhatsApp માં બધા કસ્ટમરને મેસેજ મોકલવાનો ટાઈમ થઈ ગયો છે! દૂધનો હિસાબ ચેક કરી મેસેજ મોકલો.',
+        'રાતનો સમય થઈ ગયો! બધા ગ્રાહકોને આજનો દૈનિક WhatsApp મેસેજ મોકલો અથવા તેમનાં બિલ ચેક કરો.',
     payload: 'whatsapp_messages',
   ),
   ReminderTypeInfo(
     id: 'check_ledger',
-    label: 'દૂધ કલેક્શન અને હિસાબ ચેક કરો 📊',
-    notificationTitle: 'દૂધનો હિસાબ અને એન્ટ્રી ચેક કરો 📊',
+    label: 'બપોર: બિલની ગણતરી 🧾',
+    notificationTitle: 'બિલની ગણતરી 🧾',
     notificationBody:
-        'બપોરના દૂધ કલેક્શનની એન્ટ્રીઓ અને ગ્રાહકોનો હિસાબ ચેક કરવાનો સમય થઈ ગયો છે.',
+        'બપોરનો સમય થઈ ગયો! સવારની દૂધની એન્ટ્રીઓ અને ગ્રાહકોના બિલની ગણતરી ચેક કરો.',
     payload: 'check_ledger',
   ),
   ReminderTypeInfo(
     id: 'morning_delivery',
-    label: 'સવારનું દૂધ વિતરણ / ડિલિવરી 🛵',
+    label: 'સવાર: દૂધ વિતરણ / ડિલિવરી 🛵',
     notificationTitle: 'સવારનું દૂધ વિતરણ 🛵',
     notificationBody:
         'સુપ્રભાત! સવારના દૂધ વિતરણ અને કલેક્શન શરૂ કરવાનો સમય થઈ ગયો છે.',
     payload: 'morning_delivery',
   ),
+  ReminderTypeInfo(
+    id: 'evening_delivery',
+    label: 'સાંજ: દૂધ વિતરણ / ડિલિવરી 🛵',
+    notificationTitle: 'સાંજનું દૂધ વિતરણ 🛵',
+    notificationBody:
+        'સાંજનો સમય થઈ ગયો! સાંજના દૂધ વિતરણ અને એન્ટ્રી કરવાનો સમય થઈ ગયો છે.',
+    payload: 'evening_delivery',
+  ),
 ];
+
+/// The reminder that suits a time of day: morning and evening milk delivery,
+/// afternoon bill calculation, night daily messages / bill check.
+String reminderTypeForHour(int hour) {
+  if (hour >= 4 && hour < 11) return 'morning_delivery';
+  if (hour >= 11 && hour < 16) return 'check_ledger';
+  if (hour >= 16 && hour < 20) return 'evening_delivery';
+  return 'whatsapp_messages';
+}
 
 ReminderTypeInfo getReminderTypeInfo(String id) {
   return kReminderTypes.firstWhere(
@@ -125,12 +142,27 @@ class NotificationService {
   Function(String?)? _onNotificationTap;
   static const String _prefKeySlots = 'daily_reminder_slots';
 
+  /// Four reminders every new account starts with; users can change or remove them.
   static List<ReminderSlot> getDefaultSlots() => [
+        ReminderSlot(
+          id: 'slot_morning',
+          hour: 7,
+          minute: 0,
+          type: 'morning_delivery',
+          isEnabled: true,
+        ),
         ReminderSlot(
           id: 'slot_afternoon',
           hour: 14,
           minute: 0,
           type: 'check_ledger',
+          isEnabled: true,
+        ),
+        ReminderSlot(
+          id: 'slot_evening',
+          hour: 18,
+          minute: 0,
+          type: 'evening_delivery',
           isEnabled: true,
         ),
         ReminderSlot(
@@ -262,7 +294,7 @@ class NotificationService {
 
       _initialized = true;
 
-      // Reschedule all active reminders from saved preferences (or default 2 slots)
+      // Reschedule all active reminders from saved preferences (or the 4 default slots)
       await rescheduleAll();
     } catch (e, stack) {
       developer.log('Failed to initialize NotificationService: $e',

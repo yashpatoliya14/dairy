@@ -1461,7 +1461,7 @@ class _DashboardState extends State<Dashboard> {
           _messagesKey.currentState?.reload();
         } else if (payload == 'check_ledger') {
           setState(() => _currentTab = 0);
-        } else if (payload == 'morning_delivery') {
+        } else if (payload == 'morning_delivery' || payload == 'evening_delivery') {
           setState(() => _currentTab = 1);
         }
       },
@@ -1556,6 +1556,8 @@ class _DashboardState extends State<Dashboard> {
               final page = order[index];
               if (page == 2) {
                 _messagesKey.currentState?.reload();
+              } else if (page == 0) {
+                controller.loadTodaySummary(); // pick up messages sent from other tabs
               }
               setState(() => _currentTab = page);
             },
@@ -3386,14 +3388,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconColor: const Color(0xff0f766e),
                 title: T.t('Contact support'),
                 onTap: () => SupportHelper.showSupportSheet(context),
-              ),
-              const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
-              _SettingsListTile(
-                icon: LucideIcons.messageSquareText,
-                iconBg: const Color(0xfff3e8ff),
-                iconColor: const Color(0xff9333ea),
-                title: T.t('Send feedback'),
-                onTap: () => SupportHelper.showFeedbackDialog(context),
               ),
               const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
               _SettingsListTile(

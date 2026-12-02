@@ -760,7 +760,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
 
   Future<void> _pickMonthYear(BuildContext context) async {
     final now = DateTime.now();
-    final result = await showAppDatePicker(
+    final result = await showAppMonthPicker(
       context: context,
       initialDate: DateTime(
         controller.selectedYear.value,
@@ -768,7 +768,6 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
       ),
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12),
-      initialDatePickerMode: DatePickerMode.year,
     );
     if (result != null) {
       controller.setMonthYear(result.year, result.month);

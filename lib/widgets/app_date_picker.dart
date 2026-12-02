@@ -69,6 +69,126 @@ Future<DateTime?> showAppDatePicker({
   );
 }
 
+const _monthNames = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/// Month picker: year arrows over a 12-month grid. Tapping a month returns its 1st day.
+Future<DateTime?> showAppMonthPicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) {
+  var year = initialDate.year;
+  return showDialog<DateTime>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SingleChildScrollView(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              color: _brandDark,
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+              child: Row(
+                children: [
+                  IconButton(
+                    color: Colors.white,
+                    onPressed: year > firstDate.year ? () => setState(() => year--) : null,
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(T.t('Select month'),
+                            style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+                        Text('$year',
+                            style: GoogleFonts.spaceGrotesk(
+                                color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    color: Colors.white,
+                    onPressed: year < lastDate.year ? () => setState(() => year++) : null,
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                childAspectRatio: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var m = 1; m <= 12; m++)
+                    Builder(builder: (context) {
+                      final date = DateTime(year, m);
+                      final enabled = !date.isBefore(DateTime(firstDate.year, firstDate.month)) &&
+                          !date.isAfter(DateTime(lastDate.year, lastDate.month));
+                      final selected = year == initialDate.year && m == initialDate.month;
+                      return Material(
+                        color: selected ? _brand : const Color(0xfff1f5f9),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: enabled ? () => Navigator.pop(context, date) : null,
+                          child: Center(
+                            child: Text(
+                              T.t(_monthNames[m - 1]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: selected
+                                    ? Colors.white
+                                    : enabled
+                                        ? const Color(0xff1f2937)
+                                        : Colors.grey.shade400,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.grey.shade700),
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(T.t('Cancel'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ),
+          ],
+        ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Thin progress line shown under a date/month switcher while that period loads.
 class DateSwitchProgressLine extends StatelessWidget {
   const DateSwitchProgressLine({super.key, required this.active});

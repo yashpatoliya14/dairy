@@ -31,7 +31,7 @@ Future<void> removePaymentQr() async =>
 /// Android opens the customer's WhatsApp chat with it attached; the web app opens the share sheet.
 Future<void> sendMilkCardToWhatsApp(MilkCardData data, {required String phone, String? text}) async {
   final qrBytes = await loadPaymentQr();
-  final qr = qrBytes == null ? null : await decodeImageFromList(qrBytes);
+  final qr = qrBytes == null ? null : await cropToQrCode(await decodeImageFromList(qrBytes));
   final lang = Get.isRegistered<AppLanguageController>()
       ? Get.find<AppLanguageController>().language.value
       : 'en';

@@ -63,6 +63,11 @@ class DashboardController extends GetxController {
   final todayMissingCount = 0.obs;
   final todayTotalCustomers = 0.obs;
   final todaySentCount = 0.obs;
+  /// Weekly/monthly/other bills sent that day (server tracks the current day only).
+  final todayBillSentCount = 0.obs;
+
+  /// Customers told today: daily messages sent or opened, plus other bills sent.
+  int get notifiedCount => todaySentCount.value + todayOpenedCount.value + todayBillSentCount.value;
   final todayOpenedCount = 0.obs;
   final todayPendingCount = 0.obs;
   final todayFailedCount = 0.obs;
@@ -464,6 +469,7 @@ class DashboardController extends GetxController {
     todayTotalCustomers.value =
         int.tryParse('${summary['totalCustomers']}') ?? customers.length;
     todaySentCount.value = int.tryParse('${summary['sentCount']}') ?? 0;
+    todayBillSentCount.value = int.tryParse('${summary['billSentCount']}') ?? 0;
     todayOpenedCount.value = int.tryParse('${summary['openedCount']}') ?? 0;
     todayPendingCount.value = int.tryParse('${summary['pendingCount']}') ?? 0;
     todayFailedCount.value = int.tryParse('${summary['failedCount']}') ?? 0;

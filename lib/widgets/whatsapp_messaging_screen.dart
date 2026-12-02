@@ -346,7 +346,13 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
-    if (blockIfNoDailyPlan(context)) return;
+    final noDaily = Get.isRegistered<DashboardController>() &&
+        !Get.find<DashboardController>().dailyMessagesAllowed;
+    // No bill at all in the plan: explain and offer an upgrade.
+    if (noDaily && apiBillKinds().isEmpty) {
+      blockIfNoDailyPlan(context);
+      return;
+    }
     final customer = item['customer'] as Map? ?? {};
     final cid = '${customer['id']}';
     final name = '${customer['name'] ?? 'Customer'}'.trim();
@@ -354,6 +360,17 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     final cleanPhone = _cleanPhone(phone);
     if (cleanPhone.length < 10) {
       await _promptEnterPhone(item);
+      return;
+    }
+    // Plan without daily messages: send this customer a bill the plan does include (monthly first).
+    if (noDaily) {
+      await SendWhatsAppBillSheet.show(
+        context,
+        api: widget.api,
+        customer: Map<String, dynamic>.from(customer),
+        initialBillType: BillType.monthly,
+      );
+      if (mounted) await _loadData();
       return;
     }
 
@@ -526,9 +543,13 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xffe8f5e9) : Colors.white,
+            // Locked kinds get a grey fill and amber lock so they read as unavailable at a glance.
+            color: locked ? const Color(0xfff1f5f9) : (selected ? const Color(0xffe8f5e9) : Colors.white),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: selected ? green : const Color(0xffe2e8f0), width: selected ? 1.5 : 1),
+            border: Border.all(
+              color: locked ? const Color(0xffcbd5e1) : (selected ? green : const Color(0xffe2e8f0)),
+              width: selected ? 1.5 : 1,
+            ),
           ),
           child: Row(children: [
             Icon(billTypeIcons[t], size: 20, color: color),
@@ -548,7 +569,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                       ? LucideIcons.circleCheck
                       : LucideIcons.circle,
               size: 18,
-              color: color,
+              color: locked ? const Color(0xffd97706) : color,
             ),
           ]),
         ),

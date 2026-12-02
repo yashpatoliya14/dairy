@@ -504,7 +504,21 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
         monthToDate: _num(_curSummary['thisMonthBill']),
       ));
       if (res['messageId'] == null) throw Exception(res['message'] ?? T.t('WhatsApp did not accept the message.'));
-      if (mounted) setState(() => _success = T.t('Bill sent on WhatsApp.'));
+      if (!mounted) return;
+      // Close the sheet and confirm on the screen underneath for 2 seconds.
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(
+        content: Row(children: [
+          const Icon(Icons.check_circle, color: Colors.white),
+          const SizedBox(width: 10),
+          Expanded(child: Text(T.t('Bill sent on WhatsApp.'))),
+        ]),
+        backgroundColor: const Color(0xff2d7a55),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ));
+      return;
     } catch (e) {
       if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
     } finally {
