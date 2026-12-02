@@ -597,10 +597,13 @@ class ApiService {
     required String customerId,
     required String date,
     String? message,
+    String? language,
   }) async {
     final body = <String, dynamic>{
       'customerId': customerId,
       'date': date,
+      // Picks the localized daily template (milk_daily_bill_*) on the server.
+      'language': ?language,
     };
     if (message != null && message.trim().isNotEmpty) {
       body['message'] = message.trim();
@@ -619,6 +622,7 @@ class ApiService {
   Future<Map<String, dynamic>> sendBulkDailyWhatsAppEntries({
     required List<String> customerIds,
     required String date,
+    String? language,
   }) async {
     final response = await _send(
       'POST',
@@ -626,6 +630,7 @@ class ApiService {
       body: {
         'customerIds': customerIds,
         'date': date,
+        'language': ?language,
       },
       showLoader: true,
       loaderMessage: 'Sending bulk entries...',

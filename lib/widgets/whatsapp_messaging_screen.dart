@@ -345,6 +345,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  String? get _appLanguage =>
+      Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : null;
+
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
     final noDaily = Get.isRegistered<DashboardController>() &&
         !Get.find<DashboardController>().dailyMessagesAllowed;
@@ -383,6 +386,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         customerId: cid,
         date: _formattedDate,
         message: message,
+        language: _appLanguage,
       );
 
       if (mounted) {
@@ -687,6 +691,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       final res = await widget.api.sendBulkDailyWhatsAppEntries(
         customerIds: customerIds,
         date: _formattedDate,
+        language: _appLanguage,
       );
 
       if (mounted) {

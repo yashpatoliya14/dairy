@@ -287,7 +287,9 @@ class _PlansScreenState extends State<PlansScreen> {
           _planCard(
             tier: 'starter',
             subtitle: T.t('Up to 150 customers'),
-            price: '₹150',
+            // Yearly: the per-month yearly price, with the monthly price struck through.
+            price: _yearly ? '₹135' : '₹149',
+            strikePrice: _yearly ? '₹149' : null,
             unit: T.t('/ month'),
             yearlyNote: T.t('10% off yearly'),
             points: [
@@ -299,7 +301,8 @@ class _PlansScreenState extends State<PlansScreen> {
           _planCard(
             tier: 'standard',
             subtitle: T.t('Up to 300 customers'),
-            price: _tier == 'standard' && _weekly ? '₹399' : '₹299',
+            price: '₹${_yearly ? (_standardPrice * 0.85).round() : _standardPrice}',
+            strikePrice: _yearly ? '₹$_standardPrice' : null,
             unit: T.t('/ month'),
             tag: T.t('Most popular'),
             yearlyNote: T.t('15% off yearly'),
@@ -617,12 +620,15 @@ class _PlansScreenState extends State<PlansScreen> {
     ]);
   }
 
+  int get _standardPrice => _tier == 'standard' && _weekly ? 399 : 299;
+
   Widget _planCard({
     required String tier,
     required String subtitle,
     required String price,
     required String unit,
     required List<(String, bool)> points,
+    String? strikePrice,
     String? pricePrefix,
     String? tag,
     String? yearlyNote,
@@ -688,6 +694,13 @@ class _PlansScreenState extends State<PlansScreen> {
                           children: [
                             if (pricePrefix != null)
                               Text(pricePrefix, style: const TextStyle(fontSize: 11, color: _muted)),
+                            if (strikePrice != null)
+                              Text(strikePrice,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      color: _muted,
+                                      decoration: TextDecoration.lineThrough,
+                                      decorationColor: _muted)),
                             Text(price,
                                 style: const TextStyle(
                                     fontSize: 22, fontWeight: FontWeight.w800, color: _green, height: 1.1)),
