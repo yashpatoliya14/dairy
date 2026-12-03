@@ -142,7 +142,7 @@ void main() {
     await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byType(TextField), 200);
+    await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('450'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '250');
     await tester.pumpAndSettle();
@@ -154,4 +154,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Custom plans start at 301 customers.'), findsOneWidget);
   });
+
+  testWidgets('on Standard yearly: Starter and monthly are hidden', (tester) async {
+    smallPhone(tester);
+    controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'customers': 300, 'periodMonths': 12, 'features': features});
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    await tester.pumpAndSettle();
+    expect(find.text('Starter'), findsNothing);
+    expect(find.text('Standard'), findsWidgets);
+    expect(find.text('Monthly'), findsNothing); // billing toggle hidden
+  });
 }
+

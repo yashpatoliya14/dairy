@@ -280,6 +280,9 @@ class ApiService {
   Map<String, dynamic>? cachedPlanQuote(Map<String, dynamic> selection) =>
       _planQuotes[jsonEncode(selection)];
 
+  /// Prices depend on the current plan (upgrade credit), so drop them once it changes.
+  void clearPlanQuotes() => _planQuotes.clear();
+
   /// Server price for a plan selection (tier, periodMonths, weekly, customers...).
   Future<Map<String, dynamic>> planQuote(Map<String, dynamic> selection) async {
     final response = await _send('POST', '/api/plan-quote', body: selection);
@@ -662,7 +665,40 @@ class ApiService {
       showLoader: showLoader,
       loaderMessage: 'Loading daily summary...',
     );
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final res = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final key = date ?? '${res['date'] ?? ''}';
+    if (key.isNotEmpty) {
+      _dailySummaries[key] = res;
+      unawaited(_persistDailySummary(key, res));
+    }
+    return res;
+  }
+
+  // Messages list per day, so the Messages tab opens instantly (also right after a restart).
+  final _dailySummaries = <String, Map<String, dynamic>>{};
+  static const _dailySummaryKey = 'daily_summary_cache';
+
+  Future<void> _persistDailySummary(String date, Map<String, dynamic> data) async {
+    try {
+      // Only the last day loaded is kept on disk: that is the one the tab opens on.
+      await (await SharedPreferences.getInstance())
+          .setString(_dailySummaryKey, jsonEncode({'date': date, 'data': data}));
+    } catch (_) {}
+  }
+
+  /// Last daily summary seen for [date] (memory, else disk), or null.
+  Future<Map<String, dynamic>?> cachedDailySummary(String date) async {
+    final mem = _dailySummaries[date];
+    if (mem != null) return mem;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_dailySummaryKey);
+      if (raw == null) return null;
+      final saved = jsonDecode(raw) as Map;
+      if (saved['date'] != date) return null;
+      return _dailySummaries[date] = Map<String, dynamic>.from(saved['data'] as Map);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> updateDailyMessageStatus({

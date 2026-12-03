@@ -47,6 +47,17 @@ class _PlansScreenState extends State<PlansScreen> {
 
   ApiService get _api => widget.controller.api;
 
+  static const _rank = {'starter': 1, 'standard': 2, 'custom': 3};
+
+  /// On an active paid plan, plans only go up: lower tiers are hidden (the server blocks them too).
+  bool _tierShown(String tier) {
+    final cur = _currentTier;
+    return cur == null || (_rank[tier] ?? 3) >= (_rank[cur] ?? 0);
+  }
+
+  /// On an active yearly plan, monthly is hidden until it ends.
+  bool get _onYearly => _currentTier != null && widget.controller.plan['periodMonths'] == 12;
+
   /// Active plan's tier, so its card can say "Current plan".
   String? get _currentTier => widget.controller.plan['status'] == 'active'
       ? '${widget.controller.plan['tier']}'
@@ -218,6 +229,7 @@ class _PlansScreenState extends State<PlansScreen> {
       // Retry it; if it still fails, the server's Razorpay webhook turns the plan on.
       for (var attempt = 1;; attempt++) {
         try {
+          _api.clearPlanQuotes(); // the new plan changes every upgrade credit
           await _api.verifyPlanPayment(
             paymentId: r.paymentId ?? '',
             orderId: r.orderId ?? '',
@@ -306,9 +318,11 @@ class _PlansScreenState extends State<PlansScreen> {
           Text(T.t('All plans include every app feature. Plans differ in customers and WhatsApp messages.'),
               style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
           const SizedBox(height: 16),
-          _billingToggle(),
-          const SizedBox(height: 16),
-          _planCard(
+          if (!_onYearly) ...[
+            _billingToggle(),
+            const SizedBox(height: 16),
+          ],
+          if (_tierShown('starter')) _planCard(
             tier: 'starter',
             subtitle: T.t('Up to 150 customers'),
             // Yearly: the per-month yearly price, with the monthly price struck through.
@@ -322,7 +336,7 @@ class _PlansScreenState extends State<PlansScreen> {
               (T.t('No automatic WhatsApp messages'), false),
             ],
           ),
-          _planCard(
+          if (_tierShown('standard')) _planCard(
             tier: 'standard',
             subtitle: T.t('Up to 300 customers'),
             price: '₹${_yearly ? (_standardPrice * 0.85).round() : _standardPrice}',
@@ -440,8 +454,11 @@ class _PlansScreenState extends State<PlansScreen> {
 
   Widget _payBar(Map<String, dynamic>? q) {
     final invalid = _invalidReason;
-    final error = invalid ?? _quoteError;
+    final blocked = q?['blocked'] as String?;
+    final error = invalid ?? _quoteError ?? (blocked == null ? null : T.t(blocked));
     final savings = (q?['periodSavings'] as num?)?.round() ?? 0;
+    // Unused value of the current plan, already taken off what is paid now.
+    final credit = (q?['credit'] as num?) ?? 0;
     final quota = (q?['quota'] as num?)?.toInt() ?? 0;
     final loading = q == null && error == null;
     return Container(
@@ -489,8 +506,16 @@ class _PlansScreenState extends State<PlansScreen> {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text.rich(TextSpan(children: [
+                              if (credit > 0)
+                                TextSpan(
+                                    text: '${_inr(q!['periodPrice'])} ',
+                                    style: const TextStyle(
+                                        fontSize: 14,
+                                        color: _muted,
+                                        decoration: TextDecoration.lineThrough,
+                                        decorationColor: _muted)),
                               TextSpan(
-                                  text: _inr(q!['periodPrice']),
+                                  text: _inr(q!['payNow'] ?? q['periodPrice']),
                                   style: const TextStyle(
                                       fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
                               TextSpan(
@@ -512,7 +537,7 @@ class _PlansScreenState extends State<PlansScreen> {
                     TextButton(onPressed: _refreshQuote, child: Text(T.t('Retry')))
                   else
                     FilledButton.icon(
-                      onPressed: q == null || _paying ? null : _pay,
+                      onPressed: q == null || blocked != null || _paying ? null : _pay,
                       icon: _paying
                           ? const SizedBox(
                               width: 16,
@@ -531,12 +556,15 @@ class _PlansScreenState extends State<PlansScreen> {
                     ),
                 ],
               ),
-              if (error == null && !loading && (savings > 0 || quota > 0)) ...[
+              if (error == null && !loading && (savings > 0 || quota > 0 || credit > 0)) ...[
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    if (credit > 0)
+                      _payChip(LucideIcons.wallet, '${T.t('Current plan credit')} −${_inr(credit)}',
+                          bg: const Color(0xfffff4e0), fg: const Color(0xff92400e)),
                     if (savings > 0)
                       _payChip(LucideIcons.badgePercent, '${T.t('You save')} ${_inr(savings)}',
                           bg: const Color(0xffdcf3e5), fg: const Color(0xff17603d)),

@@ -67,8 +67,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  /// Tab opened again: keep the list on screen and refresh it quietly.
   void reload() {
-    _loadData();
+    _loadData(silent: _dailyData != null);
   }
 
   @override
@@ -93,18 +94,35 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
   Future<void> _loadData({bool silent = false}) async {
     if (!silent) {
+      // Show the saved list for this day at once, then refresh it in the background.
+      final date = _formattedDate;
+      final cached = await widget.api.cachedDailySummary(date);
+      if (!mounted || date != _formattedDate) return;
+      if (cached != null) {
+        setState(() {
+          _dailyData = cached;
+          _loading = false;
+          _errorMessage = null;
+          _selectedFilter = _hasEntriesToSend(cached) ? 'entry_done' : 'sent';
+        });
+        silent = true;
+      }
+    }
+    if (!silent) {
       setState(() {
         _loading = true;
         _errorMessage = null;
       });
     }
 
+    final requested = _formattedDate;
     try {
       final res = await widget.api.getDailySummary(
-        date: _formattedDate,
+        date: requested,
         showLoader: !silent,
       );
-      if (mounted) {
+      // Drop a slow reply for a day the user already switched away from.
+      if (mounted && requested == _formattedDate) {
         setState(() {
           _dailyData = res;
           if (!silent) {
