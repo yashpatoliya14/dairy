@@ -53,6 +53,26 @@ class _PlansScreenState extends State<PlansScreen> {
       : null;
 
   bool _paying = false; // order being created: blocks a second tap
+  bool _waitOpen = false; // the payment "please wait" dialog is on screen
+
+  /// Blocking "please wait" card while checkout opens or the payment is being confirmed,
+  /// so the user knows the plan is not active yet.
+  void _showWait(String title, {bool paid = false}) {
+    if (_waitOpen || !mounted) return;
+    _waitOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (_) => _PaymentWaitDialog(title: title, paid: paid),
+    );
+  }
+
+  void _hideWait() {
+    if (!_waitOpen || !mounted) return;
+    _waitOpen = false;
+    Navigator.of(context, rootNavigator: true).pop();
+  }
 
   @override
   void initState() {
@@ -164,8 +184,10 @@ class _PlansScreenState extends State<PlansScreen> {
     }
     if (_paying) return;
     setState(() => _paying = true);
+    _showWait(T.t('Opening secure payment...'));
     try {
       final order = await _api.createPlanOrder(_selection);
+      _hideWait();
       _razorpay!.open({
         'key': order['key_id'],
         'order_id': order['order_id'],
@@ -182,14 +204,15 @@ class _PlansScreenState extends State<PlansScreen> {
       debugPrint('Razorpay open failed: $e');
       _snack(T.t('Could not start payment. Please try again.'));
     } finally {
+      _hideWait();
       if (mounted) setState(() => _paying = false);
     }
   }
 
   Future<void> _onSuccess(PaymentSuccessResponse r) async {
     if (!_handledPayments.add(r.paymentId ?? '')) return;
-    // One loader from "payment done" until the new plan is on screen; no gap between steps.
-    DairyMilkLoadingService.show(message: 'Activating your plan...');
+    // One "please wait" card from "payment done" until the new plan is on screen.
+    _showWait(T.t('Activating your plan...'), paid: true);
     try {
       // The money is already taken; only our confirmation call can fail (bad network).
       // Retry it; if it still fails, the server's Razorpay webhook turns the plan on.
@@ -204,6 +227,7 @@ class _PlansScreenState extends State<PlansScreen> {
         } catch (e) {
           debugPrint('Plan verify failed (try $attempt): $e');
           if (attempt >= 3) {
+            _hideWait();
             if (mounted) {
               _snack(
                   '${T.t('Payment received. Your plan will turn on in a few minutes. If not, contact us with payment id')} ${r.paymentId}');
@@ -219,7 +243,7 @@ class _PlansScreenState extends State<PlansScreen> {
         debugPrint('Settings refresh after payment failed: $e');
       }
     } finally {
-      DairyMilkLoadingService.hide();
+      _hideWait();
     }
     if (!mounted) return;
     await showDialog<void>(
@@ -869,66 +893,267 @@ class _Tag extends StatelessWidget {
       );
 }
 
-/// Shown once the server has turned the new plan on: what they bought and until when.
-class _ActivatedDialog extends StatelessWidget {
+/// "Please wait" card shown while checkout opens and while a payment is being confirmed.
+class _PaymentWaitDialog extends StatelessWidget {
+  const _PaymentWaitDialog({required this.title, this.paid = false});
+
+  final String title;
+
+  /// True once Razorpay reported the payment: shows a "Payment received" tick.
+  final bool paid;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (paid) ...[
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.check_circle, color: _green, size: 20),
+                    const SizedBox(width: 6),
+                    Text(T.t('Payment received'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: _green)),
+                  ]),
+                  const SizedBox(height: 18),
+                ],
+                const DairyMilkLoader(size: 64, showText: false),
+                const SizedBox(height: 16),
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xfffff7e6),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xfffcd9a0)),
+                  ),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Icon(LucideIcons.hourglass, size: 18, color: Color(0xffb45309)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        T.t('Your plan is not active yet. Please wait and do not close the app.'),
+                        style: const TextStyle(fontSize: 13, color: Color(0xff92400e), height: 1.35),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Shown once the server has turned the new plan on: an animated tick, what they bought and until when.
+class _ActivatedDialog extends StatefulWidget {
   const _ActivatedDialog({required this.plan});
 
   final Map<String, dynamic> plan;
 
   @override
+  State<_ActivatedDialog> createState() => _ActivatedDialogState();
+}
+
+class _ActivatedDialogState extends State<_ActivatedDialog> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
+
+  // Staged: the badge pops in, the tick and rings follow, then the details slide up.
+  late final _badge = CurvedAnimation(parent: _c, curve: const Interval(0, 0.45, curve: Curves.elasticOut));
+  late final _tick = CurvedAnimation(parent: _c, curve: const Interval(0.25, 0.6, curve: Curves.easeOut));
+  late final _rings = CurvedAnimation(parent: _c, curve: const Interval(0.25, 1, curve: Curves.easeOut));
+  late final _details = CurvedAnimation(parent: _c, curve: const Interval(0.5, 1, curve: Curves.easeOutCubic));
+
+  @override
+  void initState() {
+    super.initState();
+    HapticFeedback.mediumImpact();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final plan = widget.plan;
     final tier = {'starter': 'Starter', 'standard': 'Standard'}[plan['tier']] ?? 'Custom';
     final renews = DateTime.tryParse('${plan['renewsAt']}')?.toLocal();
     final quota = (plan['quota'] as num?)?.toInt() ?? 0;
-    const detail = TextStyle(fontSize: 13, color: _muted);
-    return AlertDialog(
-      icon: const CircleAvatar(
-        radius: 30,
-        backgroundColor: Color(0xffe8f5e9),
-        child: Icon(LucideIcons.partyPopper, color: _green, size: 30),
-      ),
-      title: Text(T.t('Plan activated')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(T.t('Thank you! Your new plan is active now.'),
-              textAlign: TextAlign.center, style: const TextStyle(color: _muted)),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xfff0f9f3),
-              borderRadius: BorderRadius.circular(12),
+    final yearly = plan['periodMonths'] == 12;
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (context, _) => Stack(alignment: Alignment.center, children: [
+                  // Two rings ripple out once behind the badge.
+                  for (final delay in const [0.0, 0.3])
+                    Builder(builder: (context) {
+                      // 0 → 1 over this ring's share of the animation, then gone.
+                      final p = ((_rings.value - delay) / (1 - delay)).clamp(0.0, 1.0);
+                      return Opacity(
+                      opacity: p > 0 ? 1 - p : 0,
+                      child: Container(
+                        width: 70 + 50 * p,
+                        height: 70 + 50 * p,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _green.withValues(alpha: 0.35), width: 2),
+                        ),
+                      ),
+                    );
+                    }),
+                  Transform.scale(
+                    scale: _badge.value,
+                    child: Container(
+                      width: 78,
+                      height: 78,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [Color(0xff3fa36f), _green],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        boxShadow: [BoxShadow(color: Color(0x552d7a55), blurRadius: 18, offset: Offset(0, 6))],
+                      ),
+                      child: CustomPaint(painter: _TickPainter(_tick.value)),
+                    ),
+                  ),
+                ]),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${T.t(tier)} ${T.t('Plan')}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, fontSize: 15, color: _ink)),
-                if (plan['customers'] != null)
-                  Text('${plan['customers']} ${T.t('customers')}', style: detail),
-                if (quota > 0) Text('$quota ${T.t('messages / month')}', style: detail),
-                if (renews != null)
-                  Text('${T.t('Renews on')} ${renews.day}/${renews.month}/${renews.year}',
-                      style: detail),
-              ],
+            FadeTransition(
+              opacity: _details,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, 0.15), end: Offset.zero).animate(_details),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(height: 6),
+                  Text(T.t('Payment successful!'),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _green)),
+                  const SizedBox(height: 4),
+                  Text(T.t('Plan activated'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
+                  const SizedBox(height: 6),
+                  Text(T.t('Thank you! Your new plan is active now.'),
+                      textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.35)),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xfff0f9f3),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xffcfe8da)),
+                    ),
+                    child: Column(children: [
+                      Row(children: [
+                        const Icon(LucideIcons.crown, size: 20, color: _green),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('${T.t(tier)} ${T.t('Plan')}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: _ink)),
+                        ),
+                        _Tag(T.t(yearly ? 'Yearly' : 'Monthly'), filled: false),
+                      ]),
+                      const Divider(height: 20, color: Color(0xffcfe8da)),
+                      if (plan['customers'] != null)
+                        _row(LucideIcons.users, '${plan['customers']} ${T.t('customers')}'),
+                      if (quota > 0) _row(LucideIcons.messageCircle, '$quota ${T.t('messages / month')}'),
+                      if (renews != null)
+                        _row(LucideIcons.calendarCheck,
+                            '${T.t('Renews on')} ${_two(renews.day)}/${_two(renews.month)}/${renews.year}',
+                            bold: true),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _green,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(T.t('Done'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    ),
+                  ),
+                ]),
+              ),
             ),
-          ),
-        ],
-      ),
-      actions: [
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: _green, padding: const EdgeInsets.symmetric(vertical: 12)),
-            onPressed: () => Navigator.pop(context),
-            child: Text(T.t('Done')),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+
+  Widget _row(IconData icon, String text, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Icon(icon, size: 16, color: _muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 14,
+                    color: bold ? _ink : _ink2,
+                    fontWeight: bold ? FontWeight.w700 : FontWeight.w500)),
+          ),
+        ]),
+      );
+}
+
+/// White tick drawn stroke by stroke as [progress] goes 0 → 1.
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.progress);
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final path = Path()
+      ..moveTo(w * 0.28, w * 0.52)
+      ..lineTo(w * 0.44, w * 0.67)
+      ..lineTo(w * 0.73, w * 0.36);
+    final metric = path.computeMetrics().first;
+    canvas.drawPath(
+      metric.extractPath(0, metric.length * progress.clamp(0.0, 1.0)),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.085
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter old) => old.progress != progress;
 }
