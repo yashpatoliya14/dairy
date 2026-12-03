@@ -84,7 +84,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
     expect(find.text('Current plan'), findsOneWidget);
     expect(find.textContaining('₹399', findRichText: true), findsOneWidget); // weekly carried over from the active plan
-    expect(find.text('₹3050 for 1 year'), findsOneWidget);
+    expect(find.text('₹3,050  for 1 year', findRichText: true), findsOneWidget);
     expect(find.textContaining('You save ₹538'), findsOneWidget);
   });
 
@@ -101,7 +101,7 @@ void main() {
     await tester.pump(); // first frame only: no waiting on the network
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
-    expect(find.text('₹3050 for 1 month'), findsOneWidget);
+    expect(find.text('₹3,050  for 1 month', findRichText: true), findsOneWidget);
     expect(find.byType(PlanSkeleton), findsNothing);
     await tester.pumpAndSettle();
   });

@@ -193,7 +193,7 @@ void main() {
     await _settle(tester);
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
-    expect(find.text('₹148140 for 1 year'), findsOneWidget);
+    expect(find.text('₹1,48,140  for 1 year', findRichText: true), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Current plan'), 300,
         scrollable: find.byType(Scrollable).last);
     expect(find.text('Current plan'), findsOneWidget); // the custom card, opened with its options
