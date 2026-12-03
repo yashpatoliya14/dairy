@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/milk_card_share.dart';
 
@@ -35,6 +36,9 @@ class _PaymentQrTileState extends State<PaymentQrTile> {
       final bytes = await file.readAsBytes();
       await savePaymentQr(bytes);
       if (mounted) setState(() => _qr = bytes);
+    } on ApiException catch (e) {
+      // Saved per account on the server: say why it failed (no internet, too large...).
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -47,8 +51,12 @@ class _PaymentQrTileState extends State<PaymentQrTile> {
   }
 
   Future<void> _remove() async {
-    await removePaymentQr();
-    if (mounted) setState(() => _qr = null);
+    try {
+      await removePaymentQr();
+      if (mounted) setState(() => _qr = null);
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   @override

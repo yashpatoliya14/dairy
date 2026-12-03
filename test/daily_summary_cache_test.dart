@@ -26,5 +26,10 @@ void main() {
     final restarted = ApiService(baseUrl: 'https://example.test', client: client);
     expect((await restarted.cachedDailySummary('2026-12-03'))!['date'], '2026-12-03');
     expect(await restarted.cachedDailySummary('2026-12-02'), isNull);
+
+    // Signing out must not leave this account's message list for the next account.
+    await restarted.logout();
+    expect(await restarted.cachedDailySummary('2026-12-03'), isNull);
+    expect(await ApiService(baseUrl: 'https://example.test', client: client).cachedDailySummary('2026-12-03'), isNull);
   });
 }

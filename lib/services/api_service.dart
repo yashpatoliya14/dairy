@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:developer' as developer;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode;
 import 'package:http/http.dart' as http;
@@ -788,7 +789,64 @@ class ApiService {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_tokenKey);
     await preferences.remove(_expiryKey);
+    // Nothing of this account may show for the next one signing in on this phone.
+    await _forgetAccountData();
   }
+
+  /// Clears what belongs to the signed-in account (QR, cached message lists), in memory and on disk.
+  Future<void> _forgetAccountData() async {
+    _paymentQr = null;
+    _paymentQrLoaded = false;
+    _dailySummaries.clear();
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_paymentQrKey);
+    await p.remove(_legacyPaymentQrKey);
+    await p.remove(_dailySummaryKey);
+  }
+
+  // ---- Payment QR: saved on the server per account; memory + disk copy of the signed-in account's.
+  static const _paymentQrKey = 'payment_qr_cache';
+  static const _legacyPaymentQrKey = 'payment_qr_b64'; // old phone-only copy, not tied to an account
+  Uint8List? _paymentQr;
+  bool _paymentQrLoaded = false;
+
+  /// This account's payment QR, or null. Asks the server once per sign-in; offline, the saved copy.
+  Future<Uint8List?> getPaymentQr() async {
+    if (_paymentQrLoaded) return _paymentQr;
+    try {
+      final response = await _send('GET', '/settings/payment-qr');
+      final image = (jsonDecode(response.body) as Map)['image'] as String?;
+      _rememberPaymentQr(image);
+      return _paymentQr;
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) rethrow;
+    } catch (_) {}
+    final saved = (await SharedPreferences.getInstance()).getString(_paymentQrKey);
+    return saved == null ? null : base64Decode(saved);
+  }
+
+  /// Saves (bytes) or removes (null) this account's payment QR on the server.
+  Future<void> setPaymentQr(Uint8List? bytes) async {
+    final response = await _send('PUT', '/settings/payment-qr',
+        body: {'image': bytes == null ? null : base64Encode(bytes)},
+        showLoader: true,
+        loaderMessage: 'Saving payment QR...');
+    _rememberPaymentQr((jsonDecode(response.body) as Map)['image'] as String?);
+  }
+
+  void _rememberPaymentQr(String? image) {
+    _paymentQr = image == null ? null : base64Decode(image);
+    _paymentQrLoaded = true;
+    unawaited(SharedPreferences.getInstance().then((p) async {
+      if (image == null) {
+        await p.remove(_paymentQrKey);
+      } else {
+        await p.setString(_paymentQrKey, image);
+      }
+      await p.remove(_legacyPaymentQrKey);
+    }));
+  }
+
 
   Future<Map<String, dynamic>> _authenticate(
     String path,
@@ -806,6 +864,8 @@ class ApiService {
     final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
     final token = data['token'] ?? data['accessToken'];
     if (token is String) {
+      // A fresh sign-in may be a different account: drop the previous one's QR and message list.
+      await _forgetAccountData();
       _token = token;
       final jwtExp = extractJwtExpiry(token);
       DateTime expiryDate;
@@ -882,6 +942,10 @@ class ApiService {
         'PATCH' =>
           await _client
               .patch(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
+              .timeout(timeout),
+        'PUT' =>
+          await _client
+              .put(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
               .timeout(timeout),
         'DELETE' =>
           await _client
