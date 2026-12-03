@@ -187,13 +187,11 @@ void main() {
     final change = find.text('Change plan');
     await tester.scrollUntilVisible(change, 300, scrollable: find.byType(Scrollable).first);
     // The nav bar may cover it at this size; press the button itself.
-    tester.widget<ButtonStyleButton>(
-            find.ancestor(of: change, matching: find.bySubtype<ButtonStyleButton>()))
-        .onPressed!();
+    tester.widget<InkWell>(find.ancestor(of: change, matching: find.byType(InkWell)).first).onTap!();
     await _settle(tester);
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
-    expect(find.text('₹1,48,140  for 1 year', findRichText: true), findsOneWidget);
+    expect(find.text('Pay now · ₹1,48,140'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Current plan'), 300,
         scrollable: find.byType(Scrollable).last);
     expect(find.text('Current plan'), findsOneWidget); // the custom card, opened with its options

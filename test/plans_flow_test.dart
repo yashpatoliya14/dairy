@@ -79,20 +79,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('monthly shows ₹99 / ₹199 / ₹1; yearly shows ₹89 / ₹179 / ₹0.90 with the monthly price struck', (tester) async {
+  testWidgets('monthly shows full monthly amounts; yearly shows the full yearly amount, struck list price and 10% off', (tester) async {
     await open(tester, {'status': 'trial', 'tier': null});
     expect(find.text('₹99'), findsOneWidget);
-    expect(find.text('₹199'), findsWidgets); // card + pay bar
-    expect(find.text('₹1'), findsOneWidget);
+    expect(find.text('₹199'), findsOneWidget);
+    expect(find.text('₹300'), findsOneWidget); // Custom: 300 customers x ₹1
+    expect(find.text('10% off'), findsNothing);
+    expect(find.text('Pay now · ₹199'), findsOneWidget); // bottom bar: only the button
+    expect(find.textContaining('for 1 month', findRichText: true), findsNothing);
 
     await tester.tap(find.text('Yearly'));
     await tester.pumpAndSettle();
-    expect(find.text('₹89'), findsOneWidget);
-    expect(find.text('₹179'), findsOneWidget);
-    expect(find.text('₹0.90'), findsOneWidget);
-    final struck = tester.widget<Text>(find.text('₹99'));
+    expect(find.text('₹1,069'), findsOneWidget); // 99 x 12 - 10%
+    expect(find.text('₹2,149'), findsOneWidget); // 199 x 12 - 10%
+    expect(find.text('₹3,240'), findsOneWidget); // 300 x 12 - 10%
+    expect(find.text('10% off'), findsNWidgets(3));
+    final struck = tester.widget<Text>(find.text('₹1,188'));
     expect(struck.style?.decoration, TextDecoration.lineThrough);
-    expect(find.text('₹2,149  for 1 year', findRichText: true), findsOneWidget); // Standard yearly
+    expect(find.text('Pay now · ₹2,149'), findsOneWidget);
   });
 
   testWidgets('picking Custom opens the customer dropdown and prices it at ₹1 per customer', (tester) async {
@@ -101,7 +105,7 @@ void main() {
     await tester.tap(find.text('Custom'));
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
-    expect(find.text('₹300  for 1 month', findRichText: true), findsOneWidget);
+    expect(find.text('Pay now · ₹300'), findsOneWidget);
     expect(find.textContaining('300 WhatsApp messages / month'), findsOneWidget);
   });
 
@@ -166,5 +170,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Free trial: Starter plan'), findsOneWidget);
     expect(find.textContaining('100 customers · 100 messages / month'), findsOneWidget);
+  });
+
+  testWidgets('Settings card: yearly plan shows its full yearly amount, one "any message" line and Change plan', (tester) async {
+    controller.plan.assignAll({
+      'status': 'active',
+      'tier': 'standard',
+      'customers': 200,
+      'periodMonths': 12,
+      'price': 179.08,
+      'periodPrice': 2149,
+      'quota': 700,
+      'topup': 500,
+      'used': 64,
+      'features': const {'daily': true},
+      'renewsAt': '2027-12-03T10:00:00Z',
+    });
+    await tester.pumpWidget(GetMaterialApp(
+        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+    await tester.pumpAndSettle();
+    expect(find.text('₹2,149 / year', findRichText: true), findsOneWidget);
+    expect(find.textContaining('200 customers · Renews on 03/12/2027'), findsOneWidget);
+    expect(find.textContaining('includes 500 extra'), findsOneWidget);
+    expect(find.text('Send any message: daily, weekly, bi-weekly or monthly'), findsOneWidget);
+    expect(find.text('Change plan'), findsOneWidget);
+
+    controller.plan.assignAll({'status': 'expired', 'tier': null, 'quota': 0, 'used': 0, 'features': const {}});
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a plan'), findsOneWidget);
   });
 }
