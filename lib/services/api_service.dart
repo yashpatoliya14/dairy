@@ -876,11 +876,12 @@ class ApiService {
               .timeout(timeout),
         'POST' =>
           await _client
-              .post(uri, headers: headers, body: jsonEncode(body))
+              // No body still sends an empty JSON object: the server's JSON parser rejects "null".
+              .post(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
               .timeout(timeout),
         'PATCH' =>
           await _client
-              .patch(uri, headers: headers, body: jsonEncode(body))
+              .patch(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
               .timeout(timeout),
         'DELETE' =>
           await _client
