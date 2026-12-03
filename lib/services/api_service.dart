@@ -299,6 +299,12 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  /// Test server only: clears the plan and restarts the free trial.
+  Future<Map<String, dynamic>> resetPlanForTesting() async {
+    final response = await _send('POST', '/api/dev/reset-plan', showLoader: true, loaderMessage: 'Resetting plan...');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
   /// Razorpay order for [messages] extra WhatsApp messages this month (₹0.25 each).
   Future<Map<String, dynamic>> createTopupOrder(int messages) async {
     final response = await _send('POST', '/api/create-topup-order',

@@ -138,6 +138,7 @@ class _PlansScreenState extends State<PlansScreen> {
       };
 
   void _change(VoidCallback update) {
+    HapticFeedback.selectionClick();
     setState(update);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), _refreshQuote);
@@ -350,6 +351,7 @@ class _PlansScreenState extends State<PlansScreen> {
             extra: _tier == 'custom' ? _customOptions() : null,
           ),
           if (_canTopUp) _topupCard(),
+          if (_isDevBuild) _resetForTesting(),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -484,20 +486,23 @@ class _PlansScreenState extends State<PlansScreen> {
                           )
                         else ...[
                           const SizedBox(height: 2),
-                          FittedBox(
+                          _Swap(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                            key: ValueKey('pay${q!['payNow'] ?? q['periodPrice']}$_yearly'),
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text.rich(TextSpan(children: [
                               if (credit > 0)
                                 TextSpan(
-                                    text: '${_inr(q!['periodPrice'])} ',
+                                    text: '${_inr(q['periodPrice'])} ',
                                     style: const TextStyle(
                                         fontSize: 14,
                                         color: _muted,
                                         decoration: TextDecoration.lineThrough,
                                         decorationColor: _muted)),
                               TextSpan(
-                                  text: _inr(q!['payNow'] ?? q['periodPrice']),
+                                  text: _inr(q['payNow'] ?? q['periodPrice']),
                                   style: const TextStyle(
                                       fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
                               TextSpan(
@@ -505,6 +510,7 @@ class _PlansScreenState extends State<PlansScreen> {
                                   style: const TextStyle(
                                       fontSize: 13, fontWeight: FontWeight.w600, color: _muted)),
                             ])),
+                          ),
                           ),
                           if (_yearly && q['price'] != null)
                             Text('${_inr(q['price'])} ${T.t('/ month')}',
@@ -660,7 +666,9 @@ class _PlansScreenState extends State<PlansScreen> {
   /// Extra messages can be bought while a plan or the free trial is running.
   bool get _canTopUp => const ['active', 'trial'].contains(widget.controller.plan['status']);
 
-  Widget _topupCard() => Padding(
+  Widget _topupCard() => _Entrance(
+        order: 3,
+        child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Container(
           padding: const EdgeInsets.all(16),
@@ -694,7 +702,10 @@ class _PlansScreenState extends State<PlansScreen> {
                   labelStyle: TextStyle(
                       fontWeight: _topupPick == n ? FontWeight.w800 : FontWeight.w600,
                       color: _topupPick == n ? _green : _ink2),
-                  onSelected: (_) => setState(() => _topupPick = n),
+                  onSelected: (_) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _topupPick = n);
+                  },
                 ),
             ]),
             const SizedBox(height: 12),
@@ -715,7 +726,67 @@ class _PlansScreenState extends State<PlansScreen> {
             ),
           ]),
         ),
+      ),
       );
+
+  /// Dev (test) builds only: the server also refuses the reset outside the test server.
+  static const _isDevBuild = bool.hasEnvironment('API_BASE_URL');
+
+  Widget _resetForTesting() => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: OutlinedButton.icon(
+          onPressed: _paying ? null : _confirmReset,
+          icon: const Icon(LucideIcons.rotateCcw, size: 16),
+          label: Text(T.t('Reset plan (testing)')),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.red.shade700,
+            side: BorderSide(color: Colors.red.shade200),
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+      );
+
+  Future<void> _confirmReset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(T.t('Reset plan (testing)')),
+        content: Text(T.t(
+            'This removes your plan and extra messages and starts a new 30-day free trial, so you can test buying again. Only works on the test server.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(T.t('Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(T.t('Reset')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _paying = true);
+    try {
+      await _api.resetPlanForTesting();
+      _api.clearPlanQuotes();
+      await widget.controller.loadSettings();
+      if (!mounted) return;
+      setState(() {
+        _tier = 'standard';
+        _yearly = false;
+        _quote = null;
+        _quotedFor = null;
+      });
+      _refreshQuote();
+      _snack(T.t('Plan reset. Free trial started again.'));
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } catch (e) {
+      _snack('$e');
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
 
   Future<void> _buyTopup(int messages) async {
     if (_razorpay == null) {
@@ -764,8 +835,15 @@ class _PlansScreenState extends State<PlansScreen> {
   }) {
     final selected = _tier == tier;
     final current = _currentTier == tier;
-    return Padding(
+    return _Entrance(
+      order: const {'starter': 0, 'standard': 1, 'custom': 2}[tier] ?? 0,
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 12),
+      // The picked plan lifts slightly; the others settle back.
+      child: AnimatedScale(
+      scale: selected ? 1.0 : 0.98,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
@@ -822,16 +900,24 @@ class _PlansScreenState extends State<PlansScreen> {
                           children: [
                             if (pricePrefix != null)
                               Text(pricePrefix, style: const TextStyle(fontSize: 11, color: _muted)),
-                            if (strikePrice != null)
-                              Text(strikePrice,
+                            // Monthly <-> yearly prices slide and fade instead of jumping.
+                            _Swap(
+                              child: strikePrice == null
+                                  ? const SizedBox.shrink(key: ValueKey('no-strike'))
+                                  : Text(strikePrice,
+                                      key: ValueKey('strike$strikePrice'),
+                                      style: const TextStyle(
+                                          fontSize: 13,
+                                          color: _muted,
+                                          decoration: TextDecoration.lineThrough,
+                                          decorationColor: _muted)),
+                            ),
+                            _Swap(
+                              child: Text(price,
+                                  key: ValueKey('price$price'),
                                   style: const TextStyle(
-                                      fontSize: 13,
-                                      color: _muted,
-                                      decoration: TextDecoration.lineThrough,
-                                      decorationColor: _muted)),
-                            Text(price,
-                                style: const TextStyle(
-                                    fontSize: 22, fontWeight: FontWeight.w800, color: _green, height: 1.1)),
+                                      fontSize: 22, fontWeight: FontWeight.w800, color: _green, height: 1.1)),
+                            ),
                             Text(unit,
                                 textAlign: TextAlign.end,
                                 style: const TextStyle(fontSize: 11, color: _muted)),
@@ -874,12 +960,20 @@ class _PlansScreenState extends State<PlansScreen> {
                         ],
                       ),
                     ),
-                  ?extra,
+                  // Options of the selected plan open and close smoothly.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: extra ?? const SizedBox(width: double.infinity),
+                  ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+      ),
       ),
     );
   }
@@ -1210,4 +1304,53 @@ class _TickPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TickPainter old) => old.progress != progress;
+}
+
+/// Fades and slides between old and new [child] (give each a distinct key), e.g. prices.
+class _Swap extends StatelessWidget {
+  const _Swap({required this.child, this.alignment = Alignment.centerRight});
+
+  final Widget child;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) =>
+            Stack(alignment: alignment, children: [...previous, ?current]),
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.35), end: Offset.zero).animate(anim),
+            child: child,
+          ),
+        ),
+        child: child,
+      );
+}
+
+/// Plays once when the screen opens: fades [child] in and lifts it, later for a higher [order].
+class _Entrance extends StatelessWidget {
+  const _Entrance({required this.order, required this.child});
+
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const step = 70, run = 320;
+    final total = run + step * order;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: total),
+      curve: Interval(step * order / total, 1, curve: Curves.easeOutCubic),
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, 18 * (1 - t)), child: child),
+      ),
+      child: child,
+    );
+  }
 }

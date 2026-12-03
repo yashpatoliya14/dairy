@@ -1,0 +1,170 @@
+import 'package:dairy/controllers/dashboard_controller.dart';
+import 'package:dairy/services/api_service.dart';
+import 'package:dairy/views/plans_screen.dart';
+import 'package:dairy/widgets/plan_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+
+import 'test_theme.dart';
+
+/// Prices like the server: Starter 99, Standard 199, Custom ₹1/customer; 10% off yearly.
+class _FakeApi extends ApiService {
+  _FakeApi() : super(baseUrl: 'http://localhost:3000');
+  final topups = <int>[];
+  int resets = 0;
+
+  @override
+  Future<Map<String, dynamic>> planQuote(Map<String, dynamic> s) async {
+    final base = switch (s['tier']) { 'starter' => 99, 'standard' => 199, _ => s['customers'] as int };
+    final yearly = s['periodMonths'] == 12;
+    final period = yearly ? (base * 12 * 0.9).round() : base;
+    return {
+      'periodPrice': period,
+      'price': period / (yearly ? 12 : 1),
+      'periodSavings': yearly ? base * 12 - period : 0,
+      'quota': s['tier'] == 'starter' ? 100 : s['tier'] == 'standard' ? 200 : s['customers'],
+      'credit': 0,
+      'payNow': period,
+      'blocked': null,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> createTopupOrder(int messages) async {
+    topups.add(messages);
+    throw const ApiException(400, 'test: no checkout');
+  }
+
+  @override
+  Future<Map<String, dynamic>> resetPlanForTesting() async {
+    resets++;
+    return {'success': true};
+  }
+}
+
+void main() {
+  late DashboardController controller;
+  late _FakeApi api;
+
+  setUpAll(() async {
+    final loader = FontLoader('Roboto')
+      ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
+    await loader.load();
+  });
+
+  setUp(() {
+    // Razorpay's plugin has no test implementation; checkout is never opened here.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('razorpay_flutter'), (_) async => null);
+    Get.testMode = true;
+    api = _FakeApi();
+    controller = Get.put(DashboardController(api));
+  });
+  tearDown(Get.reset);
+
+  Future<void> open(WidgetTester tester, Map<String, dynamic> plan) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    controller.plan.assignAll({...plan, 'features': const {}});
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    await tester.pumpAndSettle(); // entrance animations finish
+  }
+
+  Future<void> scrollTo(WidgetTester tester, Finder f) async {
+    await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('monthly shows ₹99 / ₹199 / ₹1; yearly shows ₹89 / ₹179 / ₹0.90 with the monthly price struck', (tester) async {
+    await open(tester, {'status': 'trial', 'tier': null});
+    expect(find.text('₹99'), findsOneWidget);
+    expect(find.text('₹199'), findsWidgets); // card + pay bar
+    expect(find.text('₹1'), findsOneWidget);
+
+    await tester.tap(find.text('Yearly'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹89'), findsOneWidget);
+    expect(find.text('₹179'), findsOneWidget);
+    expect(find.text('₹0.90'), findsOneWidget);
+    final struck = tester.widget<Text>(find.text('₹99'));
+    expect(struck.style?.decoration, TextDecoration.lineThrough);
+    expect(find.text('₹2,149  for 1 year', findRichText: true), findsOneWidget); // Standard yearly
+  });
+
+  testWidgets('picking Custom opens the customer dropdown and prices it at ₹1 per customer', (tester) async {
+    await open(tester, {'status': 'trial', 'tier': null});
+    await scrollTo(tester, find.text('Custom'));
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
+    expect(find.text('₹300  for 1 month', findRichText: true), findsOneWidget);
+    expect(find.textContaining('300 WhatsApp messages / month'), findsOneWidget);
+  });
+
+  testWidgets('extra messages: the chosen pack sets the buy button; buying asks the server for that pack', (tester) async {
+    await open(tester, {'status': 'trial', 'tier': null});
+    await scrollTo(tester, find.text('Need more messages this month?'));
+    expect(find.text('Buy 500 messages · ₹125'), findsOneWidget); // default pack
+    await tester.tap(find.text('1,000 · ₹250'));
+    await tester.pumpAndSettle();
+    expect(find.text('Buy 1,000 messages · ₹250'), findsOneWidget);
+    await tester.ensureVisible(find.text('Buy 1,000 messages · ₹250'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buy 1,000 messages · ₹250'));
+    await tester.pumpAndSettle();
+    expect(api.topups, [1000]);
+    expect(find.text('test: no checkout'), findsOneWidget); // server error shown, screen still usable
+  });
+
+  testWidgets('no extra-messages card once the plan has expired', (tester) async {
+    await open(tester, {'status': 'expired', 'tier': null});
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('Need more messages this month?'), findsNothing);
+  });
+
+  testWidgets('the testing reset button is not in normal (live) builds', (tester) async {
+    await open(tester, {'status': 'active', 'tier': 'standard', 'customers': 200, 'periodMonths': 1});
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset plan (testing)'), findsNothing);
+    expect(api.resets, 0);
+  });
+
+  // Runs only when built like the Dev APK: flutter test --dart-define=API_BASE_URL=...
+  testWidgets('Dev build: reset asks for confirmation, then resets on the server', (tester) async {
+    await open(tester, {'status': 'active', 'tier': 'standard', 'customers': 200, 'periodMonths': 1});
+    await scrollTo(tester, find.text('Reset plan (testing)'));
+    await tester.tap(find.text('Reset plan (testing)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(api.resets, 0);
+    await tester.tap(find.text('Reset plan (testing)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset'));
+    await tester.pumpAndSettle();
+    expect(api.resets, 1);
+    expect(find.text('Plan reset. Free trial started again.'), findsOneWidget);
+  }, skip: !const bool.hasEnvironment('API_BASE_URL'));
+
+  testWidgets('Settings card: trial is the Starter plan with 100 customers and 100 messages', (tester) async {
+    controller.plan.assignAll({
+      'status': 'trial',
+      'tier': null,
+      'quota': 100,
+      'used': 10,
+      'features': const {},
+      'trialEndsAt': DateTime.now().add(const Duration(days: 20)).toIso8601String(),
+    });
+    await tester.pumpWidget(GetMaterialApp(
+        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+    await tester.pumpAndSettle();
+    expect(find.text('Free trial: Starter plan'), findsOneWidget);
+    expect(find.textContaining('100 customers · 100 messages / month'), findsOneWidget);
+  });
+}

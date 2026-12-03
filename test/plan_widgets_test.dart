@@ -46,7 +46,7 @@ void main() {
 
   for (final (status, expected) in [
     ('active', 'Standard Plan'),
-    ('trial', 'Free trial (all features)'),
+    ('trial', 'Free trial: Starter plan'),
     ('expired', 'Free trial ended'),
   ]) {
     testWidgets('plan card shows $status on a small phone', (tester) async {

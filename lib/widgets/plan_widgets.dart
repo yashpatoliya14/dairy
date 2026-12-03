@@ -107,7 +107,7 @@ class PlanDetailsCard extends StatelessWidget {
               const Color(0xffb45309),
               const Color(0xfffef3c7),
               LucideIcons.sparkles,
-              T.t('Free trial (all features)'),
+              T.t('Free trial: Starter plan'),
               T.t('Trial'),
             ),
           _ => (
@@ -128,6 +128,7 @@ class PlanDetailsCard extends StatelessWidget {
                 ' · ${plan['customers']} ${T.t('customers')}',
             if (renews != null) '${T.t('Renews on')} ${_date(renews)}',
           ],
+          if (status == 'trial') '100 ${T.t('customers')} · 100 ${T.t('messages / month')}',
           if (status == 'trial' && trialEnds != null)
             '${daysLeft! <= 1 ? T.t('Last day') : '$daysLeft ${T.t('days left')}'}'
                 ' · ${T.t('Free till')} ${_date(trialEnds)}',
