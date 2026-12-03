@@ -276,6 +276,9 @@ class _PlansScreenState extends State<PlansScreen> {
   static String _tierName(String tier) =>
       {'starter': 'Starter', 'standard': 'Standard'}[tier] ?? 'Custom';
 
+  /// Custom monthly price, as on the server: ₹1 a customer less ₹1 (300 -> ₹299, 400 -> ₹399).
+  int get _customMonthly => _customCount - 1;
+
   /// Full amount for the billing period: the monthly price, or 12 months less 10% (as the server rounds it).
   int _periodAmount(int monthly) => _yearly ? (monthly * 12 * 0.9).round() : monthly;
 
@@ -340,9 +343,9 @@ class _PlansScreenState extends State<PlansScreen> {
           _planCard(
             tier: 'custom',
             subtitle: T.t('300 customers or more'),
-            // ₹1 per customer: the full amount for the chosen number of customers.
-            price: _inr(_periodAmount(_customCount)),
-            strikePrice: _yearly ? _inr(_customCount * 12) : null,
+            // ₹1 per customer less ₹1 (300 -> ₹299): the full amount for the chosen customers.
+            price: _inr(_periodAmount(_customMonthly)),
+            strikePrice: _yearly ? _inr(_customMonthly * 12) : null,
             unit: '${_inr(_customCount, symbol: false)} ${T.t('customers')} ${T.t(_yearly ? '/ year' : '/ month')}',
             points: [
               (T.t('1 WhatsApp message per customer / month'), true),
@@ -590,7 +593,7 @@ class _PlansScreenState extends State<PlansScreen> {
       ),
       const SizedBox(height: 8),
       Text(
-          '${_inr(_customCount)} ${T.t('/ month')}  ·  ${_inr(_customCount, symbol: false)} ${T.t('WhatsApp messages / month')}',
+          '${_inr(_customMonthly)} ${T.t('/ month')}  ·  ${_inr(_customCount, symbol: false)} ${T.t('WhatsApp messages / month')}',
           style: const TextStyle(fontSize: 12.5, color: _muted)),
     ]);
   }

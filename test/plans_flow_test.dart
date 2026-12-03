@@ -17,7 +17,7 @@ class _FakeApi extends ApiService {
 
   @override
   Future<Map<String, dynamic>> planQuote(Map<String, dynamic> s) async {
-    final base = switch (s['tier']) { 'starter' => 99, 'standard' => 199, _ => s['customers'] as int };
+    final base = switch (s['tier']) { 'starter' => 99, 'standard' => 199, _ => (s['customers'] as int) - 1 };
     final yearly = s['periodMonths'] == 12;
     final period = yearly ? (base * 12 * 0.9).round() : base;
     return {
@@ -83,7 +83,7 @@ void main() {
     await open(tester, {'status': 'trial', 'tier': null});
     expect(find.text('₹99'), findsOneWidget);
     expect(find.text('₹199'), findsOneWidget);
-    expect(find.text('₹300'), findsOneWidget); // Custom: 300 customers x ₹1
+    expect(find.text('₹299'), findsOneWidget); // Custom: 300 customers, ₹1 each less ₹1
     expect(find.text('10% off'), findsNothing);
     expect(find.text('Pay now · ₹199'), findsOneWidget); // bottom bar: only the button
     expect(find.textContaining('for 1 month', findRichText: true), findsNothing);
@@ -92,20 +92,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₹1,069'), findsOneWidget); // 99 x 12 - 10%
     expect(find.text('₹2,149'), findsOneWidget); // 199 x 12 - 10%
-    expect(find.text('₹3,240'), findsOneWidget); // 300 x 12 - 10%
+    expect(find.text('₹3,229'), findsOneWidget); // 299 x 12 - 10%
     expect(find.text('10% off'), findsNWidgets(3));
     final struck = tester.widget<Text>(find.text('₹1,188'));
     expect(struck.style?.decoration, TextDecoration.lineThrough);
     expect(find.text('Pay now · ₹2,149'), findsOneWidget);
   });
 
-  testWidgets('picking Custom opens the customer dropdown and prices it at ₹1 per customer', (tester) async {
+  testWidgets('picking Custom opens the customer dropdown and prices it at ₹1 a customer less ₹1', (tester) async {
     await open(tester, {'status': 'trial', 'tier': null});
     await scrollTo(tester, find.text('Custom'));
     await tester.tap(find.text('Custom'));
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButtonFormField<int>), findsOneWidget);
-    expect(find.text('Pay now · ₹300'), findsOneWidget);
+    expect(find.text('Pay now · ₹299'), findsOneWidget);
     expect(find.textContaining('300 WhatsApp messages / month'), findsOneWidget);
   });
 

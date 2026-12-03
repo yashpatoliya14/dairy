@@ -156,6 +156,8 @@ void main() {
     await tester.tap(find.textContaining('600 customers').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('600 WhatsApp messages / month'), findsOneWidget);
+    expect(find.text('₹599'), findsOneWidget); // 600 customers: ₹1 each less ₹1
+    expect(find.textContaining('₹599 / month'), findsOneWidget);
   });
 
   testWidgets('on Standard yearly: Starter and monthly are hidden', (tester) async {
