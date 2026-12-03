@@ -83,7 +83,7 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
     expect(find.text('Current plan'), findsOneWidget);
-    expect(find.textContaining('₹399', findRichText: true), findsOneWidget); // weekly carried over from the active plan
+    expect(find.text('₹179'), findsOneWidget); // Standard yearly per month, ₹199 struck through
     expect(find.text('₹3,050  for 1 year', findRichText: true), findsOneWidget);
     expect(find.textContaining('You save ₹538'), findsOneWidget);
   });
@@ -136,23 +136,23 @@ void main() {
     });
   }
 
-  testWidgets('Custom needs more than 300 customers: below that, Pay is off and Standard is suggested', (tester) async {
+  testWidgets('Custom: customers from a dropdown of 300, 400, 500...; messages follow the count', (tester) async {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'active', 'tier': 'custom', 'customers': 450, 'periodMonths': 1, 'features': features});
     await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('450'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '250');
+    // Old 450-customer plans open on the next valid size; lower plans are hidden on Custom.
+    expect(find.text('Starter'), findsNothing);
+    await tester.scrollUntilVisible(find.textContaining('500 WhatsApp messages / month'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<int>));
     await tester.pumpAndSettle();
-    expect(find.text('Custom plans start at 301 customers. For up to 300, choose Standard.'), findsNWidgets(2));
-    final pay = tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Pay now'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)));
-    expect(pay.onPressed, isNull);
-
-    await tester.tap(find.text('500'));
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
     await tester.pumpAndSettle();
-    expect(find.text('Custom plans start at 301 customers.'), findsOneWidget);
+    await tester.tap(find.textContaining('600 customers').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('600 WhatsApp messages / month'), findsOneWidget);
   });
 
   testWidgets('on Standard yearly: Starter and monthly are hidden', (tester) async {

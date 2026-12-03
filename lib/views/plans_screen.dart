@@ -35,11 +35,8 @@ class _PlansScreenState extends State<PlansScreen> {
   Razorpay? _razorpay; // null on web: razorpay_flutter has no web support
   String _tier = 'standard';
   bool _yearly = false;
-  bool _weekly = false;
-  bool _biweekly = false;
-  bool _daily = false;
-  bool _qr = false;
-  late final TextEditingController _customers;
+  int _customCount = _customMin; // Custom plan: 300, 400, 500...
+  int? _pendingTopup; // extra messages being paid for, until Razorpay answers
   Map<String, dynamic>? _quote;
   Map<String, dynamic>? _quotedFor; // selection _quote was priced for
   String? _quoteError;
@@ -89,19 +86,13 @@ class _PlansScreenState extends State<PlansScreen> {
   void initState() {
     super.initState();
     final count = widget.controller.customers.length;
-    _customers = TextEditingController(text: '${count > _customMin ? count : _customMin}');
+    _customCount = count > _customMin ? ((count + 99) ~/ 100) * 100 : _customMin;
     // Open on the user's own plan, so "Change plan" starts from what they have
     // and its price (fetched at app start) is on screen at once.
     final start = widget.controller.currentPlanSelection;
     _tier = '${start['tier']}';
     _yearly = start['periodMonths'] == 12;
-    _weekly = start['weekly'] == true;
-    if (_tier == 'custom') {
-      _customers.text = '${start['customers']}';
-      _biweekly = start['biweekly'] == true;
-      _daily = start['daily'] == true;
-      _qr = start['qr'] == true;
-    }
+    if (_tier == 'custom') _customCount = (start['customers'] as num?)?.toInt() ?? _customCount;
     // Payment setup must never stop the plans from showing: without it, Pay shows a message.
     if (!kIsWeb) {
       try {
@@ -119,7 +110,7 @@ class _PlansScreenState extends State<PlansScreen> {
     try {
       for (final s in [
         for (final t in ['starter', 'standard'])
-          if (t != _tier) {'tier': t, 'periodMonths': _yearly ? 12 : 1, 'weekly': false},
+          if (t != _tier) {'tier': t, 'periodMonths': _yearly ? 12 : 1},
         {..._selection, 'periodMonths': _yearly ? 1 : 12},
       ]) {
         if (_api.cachedPlanQuote(s) == null) {
@@ -137,20 +128,13 @@ class _PlansScreenState extends State<PlansScreen> {
   void dispose() {
     _razorpay?.clear();
     _debounce?.cancel();
-    _customers.dispose();
     super.dispose();
   }
 
   Map<String, dynamic> get _selection => {
         'tier': _tier,
         'periodMonths': _yearly ? 12 : 1,
-        'weekly': _weekly,
-        if (_tier == 'custom') ...{
-          'customers': int.tryParse(_customers.text.trim()),
-          'biweekly': _biweekly,
-          'daily': _daily,
-          'qr': _qr,
-        },
+        if (_tier == 'custom') 'customers': _customCount,
       };
 
   void _change(VoidCallback update) {
@@ -199,6 +183,7 @@ class _PlansScreenState extends State<PlansScreen> {
     try {
       final order = await _api.createPlanOrder(_selection);
       _hideWait();
+      _pendingTopup = null;
       _razorpay!.open({
         'key': order['key_id'],
         'order_id': order['order_id'],
@@ -223,7 +208,8 @@ class _PlansScreenState extends State<PlansScreen> {
   Future<void> _onSuccess(PaymentSuccessResponse r) async {
     if (!_handledPayments.add(r.paymentId ?? '')) return;
     // One "please wait" card from "payment done" until the new plan is on screen.
-    _showWait(T.t('Activating your plan...'), paid: true);
+    final topup = _pendingTopup;
+    _showWait(T.t(topup != null ? 'Adding your messages...' : 'Activating your plan...'), paid: true);
     try {
       // The money is already taken; only our confirmation call can fail (bad network).
       // Retry it; if it still fails, the server's Razorpay webhook turns the plan on.
@@ -261,9 +247,15 @@ class _PlansScreenState extends State<PlansScreen> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => _ActivatedDialog(plan: widget.controller.plan),
+      builder: (ctx) => _ActivatedDialog(plan: widget.controller.plan, topupMessages: topup),
     );
-    if (mounted) Get.back();
+    // A top-up keeps the plans screen open; a new plan returns to Settings.
+    if (topup != null) {
+      _pendingTopup = null;
+      if (mounted) setState(() {});
+    } else if (mounted) {
+      Get.back();
+    }
   }
 
   void _onError(PaymentFailureResponse r) {
@@ -284,18 +276,12 @@ class _PlansScreenState extends State<PlansScreen> {
   static String _tierName(String tier) =>
       {'starter': 'Starter', 'standard': 'Standard'}[tier] ?? 'Custom';
 
-  /// Custom plans are for dairies above Standard's 300 customers.
-  static const _customMin = 301;
+  /// Custom plans are 300, 400, 500... customers at ₹1 and 1 WhatsApp message each.
+  static const _customMin = 300;
+  static final _customChoices = [for (var n = 300; n <= 5000; n += 100) n];
 
-  String? _customError(int? n) => n == null
-      ? T.t('Enter number of customers')
-      : n < _customMin
-          ? T.t('Custom plans start at 301 customers. For up to 300, choose Standard.')
-          : null;
-
-  /// Why the current selection cannot be priced or paid, or null.
-  String? get _invalidReason =>
-      _tier == 'custom' ? _customError(int.tryParse(_customers.text.trim())) : null;
+  /// Why the current selection cannot be priced or paid, or null (the dropdown only offers valid counts).
+  String? get _invalidReason => null;
 
   @override
   Widget build(BuildContext context) {
@@ -324,50 +310,46 @@ class _PlansScreenState extends State<PlansScreen> {
           ],
           if (_tierShown('starter')) _planCard(
             tier: 'starter',
-            subtitle: T.t('Up to 150 customers'),
+            subtitle: T.t('Up to 100 customers'),
             // Yearly: the per-month yearly price, with the monthly price struck through.
-            price: _yearly ? '₹135' : '₹149',
-            strikePrice: _yearly ? '₹149' : null,
+            price: _yearly ? '₹89' : '₹99',
+            strikePrice: _yearly ? '₹99' : null,
             unit: T.t('/ month'),
             yearlyNote: T.t('10% off yearly'),
             points: [
+              (T.t('100 WhatsApp messages / month'), true),
+              (T.t('Daily, weekly, bi-weekly or monthly: send any message'), true),
               (T.t('All app features'), true),
-              (T.t('Share PDF bills from your phone'), true),
-              (T.t('No automatic WhatsApp messages'), false),
             ],
           ),
           if (_tierShown('standard')) _planCard(
             tier: 'standard',
-            subtitle: T.t('Up to 300 customers'),
-            price: '₹${_yearly ? (_standardPrice * 0.85).round() : _standardPrice}',
-            strikePrice: _yearly ? '₹$_standardPrice' : null,
+            subtitle: T.t('Up to 200 customers'),
+            price: _yearly ? '₹179' : '₹199',
+            strikePrice: _yearly ? '₹199' : null,
             unit: T.t('/ month'),
             tag: T.t('Most popular'),
-            yearlyNote: T.t('15% off yearly'),
+            yearlyNote: T.t('10% off yearly'),
             points: [
-              (T.t('Everything in Starter'), true),
-              (T.t('Monthly bill on WhatsApp to every customer'), true),
+              (T.t('200 WhatsApp messages / month'), true),
+              (T.t('Daily, weekly, bi-weekly or monthly: send any message'), true),
+              (T.t('All app features'), true),
             ],
-            extra: _tier == 'standard'
-                ? _addonBox([
-                    _option(T.t('Weekly WhatsApp bills (+₹100 / month)'), _weekly,
-                        (v) => _weekly = v),
-                  ])
-                : null,
           ),
           _planCard(
             tier: 'custom',
-            subtitle: T.t('301 customers or more'),
-            pricePrefix: T.t('From'),
-            price: '₹99',
-            unit: T.t('per 100 customers'),
-            yearlyNote: T.t('2 months free yearly'),
+            subtitle: T.t('300 customers or more'),
+            price: _yearly ? '₹0.90' : '₹1',
+            strikePrice: _yearly ? '₹1' : null,
+            unit: T.t('per customer / month'),
+            yearlyNote: T.t('10% off yearly'),
             points: [
-              (T.t('Pick which WhatsApp messages to send'), true),
-              (T.t('QR on the bill so customers pay you directly'), true),
+              (T.t('1 WhatsApp message per customer / month'), true),
+              (T.t('Daily, weekly, bi-weekly or monthly: send any message'), true),
             ],
             extra: _tier == 'custom' ? _customOptions() : null,
           ),
+          if (_canTopUp) _topupCard(),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -611,18 +593,6 @@ class _PlansScreenState extends State<PlansScreen> {
     return '${n < 0 ? '-' : ''}${symbol ? '₹' : ''}$s';
   }
 
-  Widget _option(String label, bool value, void Function(bool) set, {bool locked = false}) =>
-      CheckboxListTile(
-        dense: true,
-        visualDensity: VisualDensity.compact,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        activeColor: _green,
-        value: value,
-        onChanged: locked ? null : (v) => _change(() => set(v ?? false)),
-        title: Text(label, style: const TextStyle(fontSize: 13.5, color: _ink2)),
-      );
-
   /// Tinted box for a selected plan's options (a Material, so the checkbox rows' ripples show).
   Widget _addonBox(List<Widget> children) => Padding(
         padding: const EdgeInsets.only(top: 12),
@@ -639,98 +609,146 @@ class _PlansScreenState extends State<PlansScreen> {
         ),
       );
 
+  /// Custom plan size: a dropdown of 300, 400, 500... customers; messages follow the count.
   Widget _customOptions() {
-    final n = int.tryParse(_customers.text.trim());
-    final error = _customError(n);
-    void setCount(int v) {
-      _customers.text = '$v';
-      _customers.selection = TextSelection.collapsed(offset: _customers.text.length);
-      _change(() {});
-    }
-
-    Widget step(IconData icon, String tooltip, VoidCallback? onTap) => SizedBox(
-          width: 44,
-          height: 44,
-          child: IconButton.outlined(
-            tooltip: tooltip,
-            onPressed: onTap,
-            icon: Icon(icon, size: 18),
-            style: IconButton.styleFrom(
-              foregroundColor: _green,
-              side: const BorderSide(color: Color(0xffb7d8c3)),
-              backgroundColor: Colors.white,
-            ),
-          ),
-        );
-
+    final choices = {..._customChoices, _customCount}.toList()..sort();
     return _addonBox([
       const SizedBox(height: 4),
       Text(T.t('Number of customers'),
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
       const SizedBox(height: 8),
-      Row(children: [
-        step(LucideIcons.minus, T.t('Fewer'),
-            n != null && n > _customMin ? () => setCount(n - 50 < _customMin ? _customMin : n - 50) : null),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: _customers,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink),
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(vertical: 11),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: error != null ? Colors.red.shade400 : const Color(0xffb7d8c3)),
-              ),
-            ),
-            onChanged: (_) => _change(() {}),
+      DropdownButtonFormField<int>(
+        initialValue: _customCount,
+        isExpanded: true,
+        menuMaxHeight: 320,
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xffb7d8c3)),
           ),
         ),
-        const SizedBox(width: 8),
-        step(LucideIcons.plus, T.t('More'),
-            () => setCount(n == null || n < _customMin ? _customMin : n + 50)),
-      ]),
-      const SizedBox(height: 6),
-      Text(error ?? T.t('Custom plans start at 301 customers.'),
-          style: TextStyle(
-              fontSize: 12,
-              color: error != null ? Colors.red.shade700 : _muted,
-              fontWeight: error != null ? FontWeight.w600 : FontWeight.w400)),
-      const SizedBox(height: 10),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final v in const [400, 500, 750, 1000])
-          ChoiceChip(
-            label: Text('$v'),
-            selected: n == v,
-            showCheckmark: false,
-            selectedColor: const Color(0xffcfe9d8),
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: Color(0xffd3e8da)),
-            labelStyle: TextStyle(
-                fontWeight: n == v ? FontWeight.w800 : FontWeight.w600,
-                color: n == v ? _green : _ink2),
-            onSelected: (_) => setCount(v),
-          ),
-      ]),
-      const Divider(height: 24),
-      Text(T.t('WhatsApp messages to send'),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
-      _option(T.t('Monthly bill (always included)'), true, (_) {}, locked: true),
-      _option(T.t('Bi-weekly bill (15th)'), _biweekly, (v) => _biweekly = v),
-      _option(T.t('Weekly bills'), _weekly, (v) => _weekly = v),
-      _option(T.t('Daily milk message'), _daily, (v) => _daily = v),
-      _option(T.t('QR on monthly bill to pay you directly'), _qr, (v) => _qr = v),
+        items: [
+          for (final n in choices)
+            DropdownMenuItem(
+              value: n,
+              child: Text('${_inr(n, symbol: false)} ${T.t('customers')}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+            ),
+        ],
+        onChanged: (v) {
+          if (v != null) _change(() => _customCount = v);
+        },
+      ),
+      const SizedBox(height: 8),
+      Text(
+          '${_inr(_customCount)} ${T.t('/ month')}  ·  ${_inr(_customCount, symbol: false)} ${T.t('WhatsApp messages / month')}',
+          style: const TextStyle(fontSize: 12.5, color: _muted)),
     ]);
   }
 
-  int get _standardPrice => _tier == 'standard' && _weekly ? 399 : 299;
+  // ---- Extra messages (top-up) ----
+
+  static const _topupPacks = [100, 500, 1000, 2000];
+  static const _topupRate = 0.25; // ₹ per message; the server prices the order the same way
+  int _topupPick = 500;
+
+  /// Extra messages can be bought while a plan or the free trial is running.
+  bool get _canTopUp => const ['active', 'trial'].contains(widget.controller.plan['status']);
+
+  Widget _topupCard() => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _line),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(LucideIcons.messageSquarePlus, color: _green, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(T.t('Need more messages this month?'),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Text(T.t('Buy extra WhatsApp messages at ₹0.25 each. They can be used until the end of this month.'),
+                style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final n in _topupPacks)
+                ChoiceChip(
+                  label: Text('${_inr(n, symbol: false)} · ${_inr(n * _topupRate)}'),
+                  selected: _topupPick == n,
+                  showCheckmark: false,
+                  selectedColor: const Color(0xffcfe9d8),
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xffd3e8da)),
+                  labelStyle: TextStyle(
+                      fontWeight: _topupPick == n ? FontWeight.w800 : FontWeight.w600,
+                      color: _topupPick == n ? _green : _ink2),
+                  onSelected: (_) => setState(() => _topupPick = n),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _paying ? null : () => _buyTopup(_topupPick),
+                icon: const Icon(LucideIcons.lock, size: 16),
+                label: Text(
+                    '${T.t('Buy')} ${_inr(_topupPick, symbol: false)} ${T.t('messages')} · ${_inr(_topupPick * _topupRate)}'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _green,
+                  side: const BorderSide(color: _green),
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  Future<void> _buyTopup(int messages) async {
+    if (_razorpay == null) {
+      _snack(T.t('Plan payment works in the Android app. Contact us to upgrade.'));
+      return;
+    }
+    if (_paying) return;
+    setState(() => _paying = true);
+    _showWait(T.t('Opening secure payment...'));
+    try {
+      final order = await _api.createTopupOrder(messages);
+      _hideWait();
+      _pendingTopup = messages;
+      _razorpay!.open({
+        'key': order['key_id'],
+        'order_id': order['order_id'],
+        'amount': order['amount'],
+        'currency': order['currency'],
+        'name': 'Dairy Desk',
+        'description': '$messages ${T.t('extra WhatsApp messages')}',
+        'notes': {'dairy': '${order['dairy_name'] ?? ''}'},
+        'theme': {'color': '#2d7a55'},
+      });
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } catch (e) {
+      debugPrint('Razorpay open failed: $e');
+      _snack(T.t('Could not start payment. Please try again.'));
+    } finally {
+      _hideWait();
+      if (mounted) setState(() => _paying = false);
+    }
+  }
 
   Widget _planCard({
     required String tier,
@@ -984,9 +1002,12 @@ class _PaymentWaitDialog extends StatelessWidget {
 
 /// Shown once the server has turned the new plan on: an animated tick, what they bought and until when.
 class _ActivatedDialog extends StatefulWidget {
-  const _ActivatedDialog({required this.plan});
+  const _ActivatedDialog({required this.plan, this.topupMessages});
 
   final Map<String, dynamic> plan;
+
+  /// Set after buying extra messages: the dialog confirms them instead of a new plan.
+  final int? topupMessages;
 
   @override
   State<_ActivatedDialog> createState() => _ActivatedDialogState();
@@ -1082,11 +1103,14 @@ class _ActivatedDialogState extends State<_ActivatedDialog> with SingleTickerPro
                   Text(T.t('Payment successful!'),
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _green)),
                   const SizedBox(height: 4),
-                  Text(T.t('Plan activated'),
+                  Text(T.t(widget.topupMessages != null ? 'Messages added' : 'Plan activated'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
                   const SizedBox(height: 6),
-                  Text(T.t('Thank you! Your new plan is active now.'),
+                  Text(
+                      widget.topupMessages != null
+                          ? '${widget.topupMessages} ${T.t('extra WhatsApp messages added for this month.')}'
+                          : T.t('Thank you! Your new plan is active now.'),
                       textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.35)),
                   const SizedBox(height: 16),
                   Container(
@@ -1110,7 +1134,9 @@ class _ActivatedDialogState extends State<_ActivatedDialog> with SingleTickerPro
                       const Divider(height: 20, color: Color(0xffcfe8da)),
                       if (plan['customers'] != null)
                         _row(LucideIcons.users, '${plan['customers']} ${T.t('customers')}'),
-                      if (quota > 0) _row(LucideIcons.messageCircle, '$quota ${T.t('messages / month')}'),
+                      if (quota > 0)
+                        _row(LucideIcons.messageCircle,
+                            '$quota ${T.t(widget.topupMessages != null ? 'messages this month' : 'messages / month')}'),
                       if (renews != null)
                         _row(LucideIcons.calendarCheck,
                             '${T.t('Renews on')} ${_two(renews.day)}/${_two(renews.month)}/${renews.year}',

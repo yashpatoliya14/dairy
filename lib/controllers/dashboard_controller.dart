@@ -26,26 +26,18 @@ class DashboardController extends GetxController {
   /// The active plan as a checkout selection (Standard monthly when none), in the
   /// same key order the plans screen sends, so cached prices match.
   Map<String, dynamic> get currentPlanSelection {
-    final f = Map<String, dynamic>.from(plan['features'] as Map? ?? {});
     final active = plan['status'] == 'active' &&
         const ['starter', 'standard', 'custom'].contains(plan['tier']);
     final tier = active ? '${plan['tier']}' : 'standard';
+    // Custom plans are 300, 400, 500... customers (server rule): round up to the next 100.
+    final count = (plan['customers'] as num?)?.toInt() ?? customers.length;
     return {
       'tier': tier,
       'periodMonths': active && plan['periodMonths'] == 12 ? 12 : 1,
-      'weekly': active && f['weekly'] == true,
-      if (tier == 'custom') ...{
-        // Custom plans start at 301 customers (server rule).
-        'customers': math.max(
-            301,
-            (plan['customers'] as num?)?.toInt() ??
-                (customers.isNotEmpty ? customers.length : 301)),
-        'biweekly': f['biweekly'] == true,
-        'daily': f['daily'] == true,
-        'qr': f['qr'] == true,
-      },
+      if (tier == 'custom') 'customers': math.max(300, ((count + 99) ~/ 100) * 100),
     };
   }
+
   final dairyName = ''.obs;
   final ownerName = ''.obs;
   final loading = true.obs;
