@@ -431,74 +431,132 @@ class _PlansScreenState extends State<PlansScreen> {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            '${T.t(_tierName(_tier))} · ${_yearly ? T.t('Yearly') : T.t('Monthly')}',
+                            style: const TextStyle(fontSize: 12, color: _muted)),
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(error,
+                                style: TextStyle(
+                                    color: Colors.red.shade700,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600)),
+                          )
+                        else if (loading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: PlanSkeleton(lines: [0.9, 0.6]),
+                          )
+                        else ...[
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text.rich(TextSpan(children: [
+                              TextSpan(
+                                  text: _inr(q!['periodPrice']),
+                                  style: const TextStyle(
+                                      fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
+                              TextSpan(
+                                  text: '  ${_yearly ? T.t('for 1 year') : T.t('for 1 month')}',
+                                  style: const TextStyle(
+                                      fontSize: 13, fontWeight: FontWeight.w600, color: _muted)),
+                            ])),
+                          ),
+                          if (_yearly && q['price'] != null)
+                            Text('${_inr(q['price'])} ${T.t('/ month')}',
+                                style: const TextStyle(
+                                    fontSize: 13, color: _ink2, fontWeight: FontWeight.w600)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (_quoteError != null && invalid == null)
+                    TextButton(onPressed: _refreshQuote, child: Text(T.t('Retry')))
+                  else
+                    FilledButton.icon(
+                      onPressed: q == null || _paying ? null : _pay,
+                      icon: _paying
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(LucideIcons.lock, size: 16),
+                      label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _green,
+                        // The app theme's minimumSize is full width (Size.fromHeight); inside this
+                        // Row that is infinite and breaks layout, which release builds show as a blank page.
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                ],
+              ),
+              if (error == null && !loading && (savings > 0 || quota > 0)) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Text(
-                        '${T.t(_tierName(_tier))} · ${_yearly ? T.t('Yearly') : T.t('Monthly')}',
-                        style: const TextStyle(fontSize: 12, color: _muted)),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(error,
-                            style: TextStyle(
-                                color: Colors.red.shade700,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600)),
-                      )
-                    else if (loading)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: PlanSkeleton(lines: [0.9, 0.6]),
-                      )
-                    else ...[
-                      Text(
-                          '₹${q!['periodPrice']} ${_yearly ? T.t('for 1 year') : T.t('for 1 month')}',
-                          style: const TextStyle(
-                              fontSize: 19, fontWeight: FontWeight.w800, color: _ink)),
-                      Text(
-                          [
-                            if (_yearly) '₹${(q['price'] as num?)?.round()} ${T.t('/ month')}',
-                            if (savings > 0) '${T.t('You save')} ₹$savings',
-                            if (quota > 0) '$quota ${T.t('messages / month')}',
-                          ].join(' · '),
-                          style: const TextStyle(
-                              fontSize: 12, color: _green, fontWeight: FontWeight.w600)),
-                    ],
+                    if (savings > 0)
+                      _payChip(LucideIcons.badgePercent, '${T.t('You save')} ${_inr(savings)}',
+                          bg: const Color(0xffdcf3e5), fg: const Color(0xff17603d)),
+                    if (quota > 0)
+                      _payChip(LucideIcons.messageCircle,
+                          '${_inr(quota, symbol: false)} ${T.t('messages / month')}',
+                          bg: const Color(0xffeef2f7), fg: _ink2),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              if (_quoteError != null && invalid == null)
-                TextButton(onPressed: _refreshQuote, child: Text(T.t('Retry')))
-              else
-                FilledButton.icon(
-                  onPressed: q == null || _paying ? null : _pay,
-                  icon: _paying
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(LucideIcons.lock, size: 16),
-                  label: Text(T.t(_paying ? 'Starting...' : 'Pay now')),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _green,
-                    // The app theme's minimumSize is full width (Size.fromHeight); inside this
-                    // Row that is infinite and breaks layout, which release builds show as a blank page.
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                ),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _payChip(IconData icon, String text, {required Color bg, required Color fg}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: fg),
+          const SizedBox(width: 6),
+          Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: fg)),
+        ]),
+      );
+
+  /// Indian digit grouping: 123600 -> ₹1,23,600.
+  static String _inr(Object? v, {bool symbol = true}) {
+    final n = (v is num ? v : num.tryParse('$v') ?? 0).round();
+    var s = n.abs().toString();
+    if (s.length > 3) {
+      final last3 = s.substring(s.length - 3);
+      var rest = s.substring(0, s.length - 3);
+      final parts = <String>[];
+      while (rest.length > 2) {
+        parts.insert(0, rest.substring(rest.length - 2));
+        rest = rest.substring(0, rest.length - 2);
+      }
+      if (rest.isNotEmpty) parts.insert(0, rest);
+      s = '${parts.join(',')},$last3';
+    }
+    return '${n < 0 ? '-' : ''}${symbol ? '₹' : ''}$s';
   }
 
   Widget _option(String label, bool value, void Function(bool) set, {bool locked = false}) =>
