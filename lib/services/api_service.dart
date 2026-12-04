@@ -300,6 +300,12 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  /// This account's purchases (plans and extra messages), newest first; `hasMore` for paging.
+  Future<Map<String, dynamic>> getPaymentHistory({int page = 1}) async {
+    final response = await _send('GET', '/api/payments/history?page=$page');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
   /// Test server only: clears the plan and restarts the free trial.
   Future<Map<String, dynamic>> resetPlanForTesting() async {
     final response = await _send('POST', '/api/dev/reset-plan', showLoader: true, loaderMessage: 'Resetting plan...');

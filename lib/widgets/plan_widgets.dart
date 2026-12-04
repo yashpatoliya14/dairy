@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
 import '../ui/ui.dart';
+import '../views/payment_history_screen.dart';
 import '../views/plans_screen.dart';
 
 const _green = Color(0xff2d7a55);
@@ -282,6 +283,13 @@ class PlanDetailsCard extends StatelessWidget {
                       icon: status == 'active' ? LucideIcons.arrowUpRight : LucideIcons.creditCard,
                       trailing: LucideIcons.chevronRight,
                       onPressed: _openPlans,
+                    ),
+                    const SizedBox(height: 4),
+                    AppButton.text(
+                      label: T.t('Payment history'),
+                      icon: LucideIcons.receipt,
+                      expand: true,
+                      onPressed: () => Get.to(() => PaymentHistoryScreen(api: controller.api)),
                     ),
                   ],
                 ),
