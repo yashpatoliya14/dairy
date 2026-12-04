@@ -58,4 +58,56 @@ void main() {
     expect(api.pendingEntries.value, 0);
     expect(api.rejectedEntry.value, contains('2026-11-05'));
   });
+
+  test('entries queued by one account are never sent with, or shown to, another account', () async {
+    SharedPreferences.setMockInitialValues({});
+    final sent = <String>[]; // "token-subject customer"
+    var online = false;
+    var loginAs = 'user-b';
+    final api = ApiService(
+      baseUrl: 'https://api.test',
+      client: MockClient((req) async {
+        if (req.url.path.startsWith('/auth/')) return http.Response(jsonEncode({'token': _jwt(loginAs)}), 200);
+        if (req.method != 'POST') return http.Response('[]', 200);
+        if (!online) throw const SocketException('offline');
+        final sub = ApiService.extractJwtSubject(req.headers['authorization']!.substring(7));
+        sent.add('$sub ${req.url.pathSegments[1]}');
+        return http.Response('{"id":"e"}', 201);
+      }),
+    );
+    (await SharedPreferences.getInstance()).setString('dairy_jwt', _jwt('user-a'));
+    await api.loadSession();
+    expect(api.accountId, 'user-a');
+
+    // A saves offline, then signs out; B signs in on the same phone.
+    await api.queueMilkEntry('a-customer', date: DateTime(2026, 12, 4), liters: 1, price: 60);
+    expect(api.pendingEntries.value, 1);
+    await api.logout();
+    online = true;
+    await api.login('b@test.com', 'secret12');
+    expect(api.accountId, 'user-b');
+    await api.flushOutbox();
+    expect(sent, isEmpty, reason: "A's entry must not go out with B's login");
+    expect(api.pendingEntries.value, 0, reason: "B does not see A's pending count");
+    expect(api.queuedEntries(), isEmpty);
+
+    // B's own entries still go out.
+    await api.queueMilkEntry('b-customer', date: DateTime(2026, 12, 4), liters: 2, price: 60);
+    await api.flushOutbox();
+    expect(sent, ['user-b b-customer']);
+
+    // A comes back: A's entry is delivered with A's login.
+    await api.logout();
+    loginAs = 'user-a';
+    await api.login('a@test.com', 'secret12');
+    await api.flushOutbox();
+    expect(sent, ['user-b b-customer', 'user-a a-customer']);
+    expect(api.pendingEntries.value, 0);
+  });
+}
+
+String _jwt(String sub) {
+  String part(Map<String, dynamic> m) => base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
+  final exp = DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
+  return '${part({'alg': 'HS256'})}.${part({'sub': sub, 'exp': exp})}.sig';
 }

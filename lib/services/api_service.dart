@@ -73,6 +73,20 @@ class ApiService {
     return null;
   }
 
+  /// The signed-in account (the token's `sub`), or null when signed out.
+  String? get accountId => _token == null ? null : extractJwtSubject(_token!);
+
+  static String? extractJwtSubject(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload is Map && payload['sub'] is String ? payload['sub'] as String : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Whether the current stored JWT token is expired.
   bool get isTokenExpired {
     if (_token == null) return true;
@@ -808,6 +822,10 @@ class ApiService {
     await p.remove(_paymentQrKey);
     await p.remove(_legacyPaymentQrKey);
     await p.remove(_dailySummaryKey);
+    for (final key in p.getKeys().where((k) => k.startsWith('payment_')).toList()) {
+      await p.remove(key);
+    }
+    _countPending();
   }
 
   // ---- Payment QR: saved on the server per account; memory + disk copy of the signed-in account's.
@@ -873,6 +891,7 @@ class ApiService {
       // A fresh sign-in may be a different account: drop the previous one's QR and message list.
       await _forgetAccountData();
       _token = token;
+      _countPending(); // the new account sees only its own queued entries
       final jwtExp = extractJwtExpiry(token);
       DateTime expiryDate;
       if (jwtExp != null) {
@@ -1046,14 +1065,21 @@ class ApiService {
   /// Set when the server refuses a queued entry for good, so the UI can tell the user.
   final ValueNotifier<String?> rejectedEntry = ValueNotifier(null);
 
+  /// Entries queued by another account on this phone stay queued (and hidden) until that account
+  /// signs in again: they must never be sent with, or shown to, someone else's login.
+  /// Entries saved before accounts were recorded belong to whoever is signed in.
+  bool _isMine(Map<String, dynamic> e) => e['account'] == null || e['account'] == accountId;
+
+  void _countPending() => pendingEntries.value = (_outbox ?? const []).where(_isMine).length;
+
   Future<List<Map<String, dynamic>>> _loadOutbox() async {
     if (_outbox == null) {
       final raw = (await SharedPreferences.getInstance()).getString(_outboxKey);
       _outbox ??= raw == null
           ? []
           : (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      pendingEntries.value = _outbox!.length;
     }
+    _countPending();
     return _outbox!;
   }
 
@@ -1061,7 +1087,7 @@ class ApiService {
   Future<void> loadOutbox() => _loadOutbox();
 
   Future<void> _saveOutbox() async {
-    pendingEntries.value = _outbox!.length;
+    _countPending();
     final ok = await (await SharedPreferences.getInstance()).setString(_outboxKey, jsonEncode(_outbox));
     if (!ok) throw const ApiException(0, 'Could not save the entry on this phone.');
   }
@@ -1081,7 +1107,8 @@ class ApiService {
   /// shows at once and a slow server reply can't hide it.
   List<Map<String, dynamic>> queuedEntries({String? customerId, String? date}) => [
         for (final e in _outbox ?? const <Map<String, dynamic>>[])
-          if ((customerId == null || e['customerId'] == customerId) &&
+          if (_isMine(e) &&
+              (customerId == null || e['customerId'] == customerId) &&
               (date == null || e['entryDate'] == date))
             e,
       ];
@@ -1120,6 +1147,7 @@ class ApiService {
     final outbox = await _loadOutbox();
     outbox.add({
       'customerId': customerId,
+      if (accountId != null) 'account': accountId,
       'requestId': _newRequestId(),
       'entryDate': date.toIso8601String().substring(0, 10),
       'liters': liters,
@@ -1130,7 +1158,7 @@ class ApiService {
       await _saveOutbox();
     } catch (_) {
       outbox.removeLast();
-      pendingEntries.value = outbox.length;
+      _countPending();
       rethrow;
     }
     unawaited(flushOutbox());
@@ -1142,15 +1170,19 @@ class ApiService {
     _outboxRetry?.cancel();
     try {
       final outbox = await _loadOutbox();
-      while (outbox.isNotEmpty && hasSession) {
-        final item = outbox.first;
+      while (hasSession) {
+        final index = outbox.indexWhere(_isMine);
+        if (index < 0) break;
+        final item = outbox[index];
         Map<String, dynamic>? saved; // the day's entry as the server stored it
         var accepted = false;
         try {
           final response = await _send(
             'POST',
             '/customers/${item['customerId']}/entries',
-            body: Map<String, dynamic>.from(item)..remove('customerId'),
+            body: Map<String, dynamic>.from(item)
+              ..remove('customerId')
+              ..remove('account'),
           );
           accepted = true;
           final body = jsonDecode(response.body);
@@ -1172,7 +1204,7 @@ class ApiService {
           // and shown once; upgrade to a review list if users hit this.
           rejectedEntry.value = '${item['entryDate']}: ${e.message}';
         }
-        outbox.removeAt(0);
+        outbox.removeAt(index);
         if (accepted) entriesDelivered++;
         if (saved != null) _delivered.add(saved);
         await _saveOutbox();
