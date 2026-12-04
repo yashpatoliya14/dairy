@@ -34,10 +34,18 @@ import 'widgets/whatsapp_messaging_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Portrait on phones only. Tablets and foldables may rotate and resize (Play: large-screen support;
+  // Android 16 ignores orientation locks there anyway).
+  final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+  final shortestSide = view == null ? 0.0 : (view.physicalSize / view.devicePixelRatio).shortestSide;
+  if (shortestSide < 600) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  }
+  // Draw behind the status and navigation bars (Android 15 default); screens pad with SafeArea.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   try {
     await NotificationService.instance.initialize();
     await NotificationService.instance.requestPermissions();
@@ -194,8 +202,9 @@ ThemeData appTheme(String currentLang) => ThemeData(
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
+            // No statusBarColor: setting it calls Window.setStatusBarColor, deprecated in Android 15
+            // (edge-to-edge bars are transparent anyway). Only the icon colours are set.
             systemOverlayStyle: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
             ),
