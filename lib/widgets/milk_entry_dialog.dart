@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/dashboard_controller.dart';
@@ -287,7 +288,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                           _stepButton(Icons.remove, _liters > 0 ? () => _setLiters(_liters - 0.5) : null),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: TextFormField(
+                            child: TextFormField(textInputAction: TextInputAction.next, 
                               controller: _litersCtrl,
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _ink),
@@ -306,7 +307,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                       ),
                       const SizedBox(height: 16),
                       _sectionLabel(T.t('Price per liter')),
-                      TextFormField(
+                      TextFormField(textInputAction: TextInputAction.next, 
                         controller: _priceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _ink),
@@ -444,7 +445,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: TextFormField(
+                    child: TextFormField(textInputAction: TextInputAction.next, 
                       controller: item.name,
                       textCapitalization: TextCapitalization.sentences,
                       maxLength: 120,
@@ -460,7 +461,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 2,
-                    child: TextFormField(
+                    child: TextFormField(textInputAction: TextInputAction.next, 
                       controller: item.amount,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: _boxDecoration(hint: T.t('Price')).copyWith(prefixText: '₹ '),
@@ -526,6 +527,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() {
+              HapticFeedback.selectionClick();
               _mode = mode;
               onTap();
             }),

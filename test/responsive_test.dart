@@ -2,6 +2,7 @@ import 'package:dairy/controllers/dashboard_controller.dart';
 import 'package:dairy/main.dart';
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/services/app_language.dart';
+import 'package:dairy/services/resume_refresh.dart';
 import 'package:dairy/widgets/monthly_entries_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -91,8 +92,12 @@ class _FakeApi extends ApiService {
         ],
       };
 
+  int customerLoads = 0;
   @override
-  Future<List<Map<String, dynamic>>> getCustomers() async => _customers;
+  Future<List<Map<String, dynamic>>> getCustomers() async {
+    customerLoads++;
+    return _customers;
+  }
 
   @override
   Future<Map<String, dynamic>> getSettings() async => {'defaultLiters': 12.5, 'defaultPrice': 72.0};
@@ -173,6 +178,53 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
       await _settle(tester);
     }
+  });
+
+  testWidgets('back in the app after a while: the open Customers tab reloads its list', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    Get.put(DashboardController(api));
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
+    await _settle(tester);
+    final before = api.customerLoads;
+    ResumeRefresh.appResumed(const Duration(minutes: 3));
+    await _settle(tester);
+    expect(api.customerLoads, before + 1);
+    ResumeRefresh.appResumed(const Duration(seconds: 3)); // quick look elsewhere: no reload
+    await _settle(tester);
+    expect(api.customerLoads, before + 1);
+  });
+
+  testWidgets('Back on a main tab asks before leaving: Stay keeps the app, Exit closes it', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    Get.put(DashboardController(api));
+    final platformCalls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      platformCalls.add(call.method);
+      return null;
+    });
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await _settle(tester);
+    // The user's case: on the Customers tab.
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
+    await _settle(tester);
+
+    await tester.binding.handlePopRoute(); // phone Back button
+    await tester.pumpAndSettle();
+    expect(find.text('Exit Dairy Desk?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exit Dairy Desk?'), findsNothing);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exit'));
+    await tester.pumpAndSettle();
+    expect(platformCalls, contains('SystemNavigator.pop'));
   });
 
   testWidgets('Settings > Change plan opens a full plans screen on a 320dp phone', (tester) async {

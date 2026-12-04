@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
@@ -140,10 +141,11 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
           elevation: 0,
           backgroundColor: const Color(0xff1b4d36),
           leading: IconButton(
+            tooltip: T.t('Back'),
             icon: const Icon(Icons.arrow_back, color: Colors.white),
             onPressed: () => Get.back(),
           ),
-          title: Column(
+          title: AppHeaderTitle(icon: LucideIcons.clipboardCheck, child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
@@ -163,7 +165,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
                 ),
               ),
             ],
-          ),
+          )),
         ),
         body: RefreshIndicator(
           onRefresh: controller.loadTodaySummary,
@@ -202,7 +204,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xffe2e8f0)),
                 ),
-                child: TextField(
+                child: TextField(textInputAction: TextInputAction.search, 
                   controller: _searchController,
                   onChanged: (val) => _searchQuery.value = val,
                   style: const TextStyle(fontSize: 13),
@@ -219,6 +221,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
                     ),
                     suffixIcon: _searchQuery.value.isNotEmpty
                         ? IconButton(
+                          tooltip: T.t('Clear search'),
                             icon: const Icon(Icons.clear, size: 16),
                             onPressed: () {
                               _searchController.clear();

@@ -183,7 +183,8 @@ class AppButton extends StatelessWidget {
               borderRadius: radius,
               border: border == null ? null : Border.all(color: border, width: 1.2),
             ),
-            alignment: Alignment.center,
+            // Centring alignment would make the container fill the width; only full-width buttons want that.
+            alignment: expand ? Alignment.center : null,
             child: content,
           ),
         ),

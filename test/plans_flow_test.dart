@@ -2,6 +2,7 @@ import 'package:dairy/controllers/dashboard_controller.dart';
 import 'package:dairy/services/api_service.dart';
 import 'package:dairy/views/plans_screen.dart';
 import 'package:dairy/widgets/plan_widgets.dart';
+import 'package:dairy/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,7 +151,7 @@ void main() {
     expect(api.resets, 0);
     await tester.tap(find.text('Reset plan (testing)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Reset'));
+    await tester.tap(find.widgetWithText(AppButton, 'Reset'));
     await tester.pumpAndSettle();
     expect(api.resets, 1);
     expect(find.text('Plan reset. Free trial started again.'), findsOneWidget);

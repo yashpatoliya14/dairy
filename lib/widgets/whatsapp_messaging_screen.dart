@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'app_date_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
@@ -300,15 +301,26 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     final phoneCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${T.t('Add Phone Number')} - $name'),
+    void submit(BuildContext ctx) {
+      if (formKey.currentState?.validate() == true) {
+        Navigator.of(ctx).pop('+91${phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}');
+      }
+    }
+
+    final saved = await showAppDialog<String>(
+      context,
+      Builder(
+        builder: (ctx) => AppDialog(
+        icon: LucideIcons.phone,
+        title: '${T.t('Add Phone Number')} - $name',
         content: Form(
           key: formKey,
           child: TextFormField(
             controller: phoneCtrl,
+            autofocus: true,
             keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => submit(ctx),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(10),
@@ -329,19 +341,14 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          AppButton.outline(
+            label: T.t('Cancel'),
+            size: AppButtonSize.medium,
             onPressed: () => Navigator.of(ctx).pop(null),
-            child: Text(T.t('Cancel')),
           ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() == true) {
-                Navigator.of(ctx).pop('+91${phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}');
-              }
-            },
-            child: Text(T.t('Save')),
-          ),
+          AppButton(label: T.t('Save'), size: AppButtonSize.medium, onPressed: () => submit(ctx)),
         ],
+        ),
       ),
     );
 
@@ -488,22 +495,18 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   /// Dialog: one tile per bill kind; kinds outside the plan are locked and lead to Choose a plan.
   Future<BillType?> _pickBulkBillType(int count, List<BillType> allowed) {
     var picked = allowed.first;
-    const green = Color(0xff2d7a55);
-    return showDialog<BillType>(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(T.t('Send WhatsApp Messages'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          content: SingleChildScrollView(
-            child: Column(
+    return showAppDialog<BillType>(
+      context,
+      Builder(
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (ctx, setLocal) => AppDialog(
+            icon: LucideIcons.send,
+            title: T.t('Send WhatsApp Messages'),
+            message: '${T.t('Which bill do you want to send to')} $count ${T.t('customers')}?',
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('${T.t('Which bill do you want to send to')} $count ${T.t('customers')}?'),
-                const SizedBox(height: 10),
                 for (final t in BillType.values)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -527,23 +530,25 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                   ),
               ],
             ),
+            actions: [
+              AppButton.outline(
+                label: T.t('Cancel'),
+                size: AppButtonSize.medium,
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+              ),
+              AppButton(
+                label: T.t('Send Now'),
+                icon: LucideIcons.send,
+                size: AppButtonSize.medium,
+                onPressed: () => Navigator.of(dialogCtx).pop(picked),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: Text(T.t('Cancel')),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(dialogCtx).pop(picked),
-              icon: const Icon(LucideIcons.send, size: 16),
-              label: Text(T.t('Send Now')),
-              style: FilledButton.styleFrom(backgroundColor: green),
-            ),
-          ],
         ),
       ),
     );
   }
+
 
   static const _bulkTypeHints = {
     BillType.daily: "Today's milk entry",
@@ -947,7 +952,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         automaticallyImplyLeading: false,
         backgroundColor: const Color(0xff1b4d36),
         elevation: 0,
-        title: Column(
+        title: AppHeaderTitle(icon: LucideIcons.messageCircle, child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -963,7 +968,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               ),
             ),
           ],
-        ),
+        )),
       ),
       body: RefreshIndicator(
         onRefresh: _loadData,
@@ -1064,7 +1069,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 Expanded(
                   child: SizedBox(
                     height: 36,
-                    child: TextField(
+                    child: TextField(textInputAction: TextInputAction.search, 
                       onChanged: (v) => setState(() => _searchQuery = v),
                       style: const TextStyle(fontSize: 13),
                       decoration: InputDecoration(

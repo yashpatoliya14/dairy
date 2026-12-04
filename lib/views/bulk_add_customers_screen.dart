@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../ui/ui.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 
@@ -472,10 +473,10 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
     return Scaffold(
       backgroundColor: const Color(0xfff8fafc),
       appBar: AppBar(
-        title: Text(
+        title: AppHeaderTitle(icon: LucideIcons.upload, child: Text(
           T.t('Bulk Milk Card Upload'),
           style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        )),
         backgroundColor: const Color(0xff1b4d36),
         foregroundColor: Colors.white,
         actions: [
@@ -755,7 +756,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                 children: [
                                   Expanded(
                                     flex: 3,
-                                    child: TextFormField(
+                                    child: TextFormField(textInputAction: TextInputAction.next, 
                                       controller: draft.nameCtrl,
                                       textCapitalization: TextCapitalization.words,
                                       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -790,7 +791,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     flex: 3,
-                                    child: TextFormField(
+                                    child: TextFormField(textInputAction: TextInputAction.next, 
                                       controller: draft.phoneCtrl,
                                       keyboardType: TextInputType.phone,
                                       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -830,7 +831,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(
-                                    child: TextFormField(
+                                    child: TextFormField(textInputAction: TextInputAction.next, 
                                       controller: draft.litersCtrl,
                                       keyboardType:
                                           const TextInputType.numberWithOptions(decimal: true),
@@ -864,7 +865,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: TextFormField(
+                                    child: TextFormField(textInputAction: TextInputAction.next, 
                                       controller: draft.priceCtrl,
                                       keyboardType:
                                           const TextInputType.numberWithOptions(decimal: true),

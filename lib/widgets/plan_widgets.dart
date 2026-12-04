@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../services/app_language.dart';
+import '../ui/ui.dart';
 import '../views/plans_screen.dart';
 
 const _green = Color(0xff2d7a55);
@@ -47,24 +48,26 @@ bool blockIfNoDailyPlan(BuildContext context) {
 
 /// "Not in your plan" dialog whose main button opens Settings > Choose a plan.
 void showUpgradePlanDialog(BuildContext context, {required String title, required String body}) {
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      icon: const Icon(LucideIcons.messageSquareOff, color: _green),
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(ctx), child: Text(T.t('Close'))),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: _green),
-          onPressed: () {
-            Navigator.pop(ctx);
-            _openPlans();
-          },
-          child: Text(T.t('See plans')),
-        ),
-      ],
+  showAppDialog<void>(
+    context,
+    Builder(
+      builder: (ctx) => AppDialog(
+        icon: LucideIcons.messageSquareOff,
+        title: title,
+        message: body,
+        actions: [
+          AppButton.outline(
+              label: T.t('Close'), size: AppButtonSize.medium, onPressed: () => Navigator.pop(ctx)),
+          AppButton(
+            label: T.t('See plans'),
+            size: AppButtonSize.medium,
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openPlans();
+            },
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -271,12 +274,14 @@ class PlanDetailsCard extends StatelessWidget {
                       ),
                     ]),
                     const SizedBox(height: 14),
-                    _PlanAction(
+                    // Choosing or renewing is the main thing to do; changing an active plan is optional.
+                    AppButton(
                       label: T.t(action),
-                      // Choosing or renewing is the main thing to do; changing an active plan is not.
-                      primary: status != 'active',
+                      variant: status == 'active' ? AppButtonVariant.secondary : AppButtonVariant.primary,
+                      size: AppButtonSize.medium,
                       icon: status == 'active' ? LucideIcons.arrowUpRight : LucideIcons.creditCard,
-                      onTap: _openPlans,
+                      trailing: LucideIcons.chevronRight,
+                      onPressed: _openPlans,
                     ),
                   ],
                 ),
@@ -305,45 +310,6 @@ String _inr(num v) {
   return '${n < 0 ? '-' : ''}₹$s';
 }
 
-/// The card's action: solid green when it is what the user should do next (choose / renew),
-/// a light green row with an arrow when it is optional (change an active plan).
-class _PlanAction extends StatelessWidget {
-  const _PlanAction({required this.label, required this.primary, required this.icon, required this.onTap});
-
-  final String label;
-  final bool primary;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = primary ? Colors.white : _green;
-    return Material(
-      color: primary ? _green : const Color(0xffeaf5ee),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: primary ? null : Border.all(color: const Color(0xffcfe8da)),
-          ),
-          child: Row(children: [
-            Icon(icon, size: 18, color: fg),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(label, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w700)),
-            ),
-            Icon(LucideIcons.chevronRight, size: 18, color: fg),
-          ]),
-        ),
-      ),
-    );
-  }
-}
 
 
 /// Grey bars that gently pulse while plan details load; [lines] are bar widths as a

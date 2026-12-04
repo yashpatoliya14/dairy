@@ -136,6 +136,7 @@ class DashboardScreen extends StatelessWidget {
                 child: Row(
                   children: [
                     IconButton(
+                      tooltip: T.t('Previous day'),
                       icon: const Icon(LucideIcons.chevronLeft, size: 18),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -199,6 +200,7 @@ class DashboardScreen extends StatelessWidget {
                         onPressed: controller.goToToday,
                       ),
                     IconButton(
+                      tooltip: T.t('Next day'),
                       icon: const Icon(LucideIcons.chevronRight, size: 20),
                       visualDensity: VisualDensity.compact,
                       onPressed: controller.nextDay,

@@ -102,6 +102,7 @@ Future<DateTime?> showAppMonthPicker({
               child: Row(
                 children: [
                   IconButton(
+                    tooltip: T.t('Previous year'),
                     color: Colors.white,
                     onPressed: year > firstDate.year ? () => setState(() => year--) : null,
                     icon: const Icon(Icons.chevron_left),
@@ -118,6 +119,7 @@ Future<DateTime?> showAppMonthPicker({
                     ),
                   ),
                   IconButton(
+                    tooltip: T.t('Next year'),
                     color: Colors.white,
                     onPressed: year < lastDate.year ? () => setState(() => year++) : null,
                     icon: const Icon(Icons.chevron_right),

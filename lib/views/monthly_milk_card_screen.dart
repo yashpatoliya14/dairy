@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../ui/ui.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../widgets/monthly_entries_screen.dart';
@@ -303,6 +304,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                       Row(
                         children: [
                           IconButton(
+                            tooltip: T.t('Previous year'),
                             icon: const Icon(Icons.chevron_left),
                             onPressed: () {
                               setModalState(() => tempYear--);
@@ -316,6 +318,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                             ),
                           ),
                           IconButton(
+                            tooltip: T.t('Next year'),
                             icon: const Icon(Icons.chevron_right),
                             onPressed: () {
                               setModalState(() => tempYear++);
@@ -692,7 +695,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              TextField(
+                              TextField(textInputAction: TextInputAction.next, 
                                 controller: litersController,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
@@ -730,7 +733,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              TextField(
+                              TextField(textInputAction: TextInputAction.next, 
                                 controller: priceController,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
@@ -984,49 +987,15 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(sheetContext);
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
-        title: Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: Color(0xffdc2626)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                T.t('Delete Entry?'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              tooltip: T.t('Close'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => Navigator.pop(dialogCtx, false),
-            ),
-          ],
-        ),
-        content: Text(
-          '${T.t('Are you sure you want to delete milk entry for')} $day ${_monthNames[_selectedMonth - 1]}?\n\n'
+    final confirmed = await showAppConfirm(
+      context,
+      title: T.t('Delete Entry?'),
+      message: '${T.t('Are you sure you want to delete milk entry for')} $day ${_monthNames[_selectedMonth - 1]}?\n\n'
           '${liters.toStringAsFixed(2)} L (₹${total.toStringAsFixed(2)}) ${T.t('will be deducted from monthly total.')}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xffdc2626),
-            ),
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(T.t('Delete')),
-          ),
-        ],
-      ),
+      icon: LucideIcons.trash2,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Delete'),
     );
 
     if (confirmed != true) return;
@@ -1116,7 +1085,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
+          title: AppHeaderTitle(icon: LucideIcons.calendarDays, child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
@@ -1133,7 +1102,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
                 ),
               ),
             ],
-          ),
+          )),
           actions: [
             IconButton(
               tooltip: T.t('Tabular View'),

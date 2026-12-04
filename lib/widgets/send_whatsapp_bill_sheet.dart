@@ -734,6 +734,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                 selected: t == _type,
                 child: GestureDetector(
                   onTap: () => setState(() {
+                    HapticFeedback.selectionClick();
                     _type = t;
                     _error = null;
                     _success = null;

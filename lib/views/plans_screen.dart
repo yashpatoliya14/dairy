@@ -7,9 +7,11 @@ import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
+import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/resume_refresh.dart';
 import '../widgets/dairy_milk_loader.dart';
 
 const _green = Color(0xff2d7a55);
@@ -30,7 +32,15 @@ class PlansScreen extends StatefulWidget {
   State<PlansScreen> createState() => _PlansScreenState();
 }
 
-class _PlansScreenState extends State<PlansScreen> {
+class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
+  /// Prices and credit may have changed (plan bought on another phone): fetch them again.
+  @override
+  void onAppResumed() {
+    widget.controller.loadSettings();
+    _api.clearPlanQuotes();
+    _refreshQuote();
+  }
+
   Razorpay? _razorpay; // null on web: razorpay_flutter has no web support
   String _tier = 'standard';
   bool _yearly = false;
@@ -125,6 +135,7 @@ class _PlansScreenState extends State<PlansScreen> {
 
   @override
   void dispose() {
+    ResumeRefresh.paymentInProgress = false;
     _razorpay?.clear();
     _debounce?.cancel();
     super.dispose();
@@ -184,6 +195,7 @@ class _PlansScreenState extends State<PlansScreen> {
       final order = await _api.createPlanOrder(_selection);
       _hideWait();
       _pendingTopup = null;
+      ResumeRefresh.paymentInProgress = true; // Razorpay puts the app in the background
       _razorpay!.open({
         'key': order['key_id'],
         'order_id': order['order_id'],
@@ -206,6 +218,7 @@ class _PlansScreenState extends State<PlansScreen> {
   }
 
   Future<void> _onSuccess(PaymentSuccessResponse r) async {
+    ResumeRefresh.paymentInProgress = false;
     if (!_handledPayments.add(r.paymentId ?? '')) return;
     // One "please wait" card from "payment done" until the new plan is on screen.
     final topup = _pendingTopup;
@@ -259,6 +272,7 @@ class _PlansScreenState extends State<PlansScreen> {
   }
 
   void _onError(PaymentFailureResponse r) {
+    ResumeRefresh.paymentInProgress = false;
     debugPrint('Razorpay error ${r.code}: ${r.message}');
     switch (r.code) {
       case Razorpay.PAYMENT_CANCELLED:
@@ -299,7 +313,7 @@ class _PlansScreenState extends State<PlansScreen> {
             : _api.cachedPlanQuote(_selection);
     return Scaffold(
       backgroundColor: _page,
-      appBar: AppBar(title: Text(T.t('Choose a plan'))),
+      appBar: AppBar(title: AppHeaderTitle(icon: LucideIcons.crown, child: Text(T.t('Choose a plan')))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
@@ -476,43 +490,17 @@ class _PlansScreenState extends State<PlansScreen> {
                       style: const TextStyle(color: Color(0xff92400e), fontSize: 12.5, fontWeight: FontWeight.w600)),
                 ),
               if (_quoteError != null && invalid == null)
-                OutlinedButton(
-                  onPressed: _refreshQuote,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 52),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  child: Text(T.t('Retry')),
-                )
+                AppButton.outline(label: T.t('Retry'), icon: LucideIcons.refreshCw, onPressed: _refreshQuote)
               else
-                FilledButton.icon(
-                  onPressed: q == null || blocked != null || _paying ? null : _pay,
-                  icon: _paying || loading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(LucideIcons.lock, size: 18),
-                  label: _Swap(
-                    alignment: Alignment.center,
-                    child: Text(
-                      key: ValueKey('pay$payNow$_paying'),
-                      _paying
-                          ? T.t('Starting...')
-                          : payNow == null
-                              ? T.t('Pay now')
-                              : '${T.t('Pay now')} · ${_inr(payNow)}',
-                    ),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _green,
-                    disabledBackgroundColor: const Color(0xff9cc5ae),
-                    disabledForegroundColor: Colors.white,
-                    // The app theme's minimumSize is full width; set it here so the bar lays out the same everywhere.
-                    minimumSize: const Size(0, 54),
-                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
+                AppButton(
+                  label: _paying
+                      ? T.t('Starting...')
+                      : payNow == null
+                          ? T.t('Pay now')
+                          : '${T.t('Pay now')} · ${_inr(payNow)}',
+                  icon: LucideIcons.lock,
+                  loading: _paying || loading,
+                  onPressed: q == null || blocked != null ? null : _pay,
                 ),
             ],
           ),
@@ -650,20 +638,11 @@ class _PlansScreenState extends State<PlansScreen> {
                 ),
             ]),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _paying ? null : () => _buyTopup(_topupPick),
-                icon: const Icon(LucideIcons.lock, size: 16),
-                label: Text(
-                    '${T.t('Buy')} ${_inr(_topupPick, symbol: false)} ${T.t('messages')} · ${_inr(_topupPick * _topupRate)}'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _green,
-                  side: const BorderSide(color: _green),
-                  minimumSize: const Size(0, 46),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
+            AppButton.outline(
+              label: '${T.t('Buy')} ${_inr(_topupPick, symbol: false)} ${T.t('messages')} · ${_inr(_topupPick * _topupRate)}',
+              icon: LucideIcons.lock,
+              size: AppButtonSize.medium,
+              onPressed: _paying ? null : () => _buyTopup(_topupPick),
             ),
           ]),
         ),
@@ -675,37 +654,26 @@ class _PlansScreenState extends State<PlansScreen> {
 
   Widget _resetForTesting() => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: OutlinedButton.icon(
+        child: AppButton.danger(
+          label: T.t('Reset plan (testing)'),
+          icon: LucideIcons.rotateCcw,
+          size: AppButtonSize.small,
           onPressed: _paying ? null : _confirmReset,
-          icon: const Icon(LucideIcons.rotateCcw, size: 16),
-          label: Text(T.t('Reset plan (testing)')),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.red.shade700,
-            side: BorderSide(color: Colors.red.shade200),
-            minimumSize: const Size(0, 44),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
         ),
       );
 
   Future<void> _confirmReset() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(T.t('Reset plan (testing)')),
-        content: Text(T.t(
-            'This removes your plan and extra messages and starts a new 30-day free trial, so you can test buying again. Only works on the test server.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(T.t('Cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(T.t('Reset')),
-          ),
-        ],
-      ),
+    final ok = await showAppConfirm(
+      context,
+      title: T.t('Reset plan (testing)'),
+      message: T.t(
+          'This removes your plan and extra messages and starts a new 30-day free trial, so you can test buying again. Only works on the test server.'),
+      icon: LucideIcons.rotateCcw,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Reset'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _paying = true);
     try {
       await _api.resetPlanForTesting();
@@ -741,6 +709,7 @@ class _PlansScreenState extends State<PlansScreen> {
       final order = await _api.createTopupOrder(messages);
       _hideWait();
       _pendingTopup = messages;
+      ResumeRefresh.paymentInProgress = true; // Razorpay puts the app in the background
       _razorpay!.open({
         'key': order['key_id'],
         'order_id': order['order_id'],
@@ -1260,10 +1229,10 @@ class _TickPainter extends CustomPainter {
 
 /// Fades and slides between old and new [child] (give each a distinct key), e.g. prices.
 class _Swap extends StatelessWidget {
-  const _Swap({required this.child, this.alignment = Alignment.centerRight});
+  const _Swap({required this.child});
 
   final Widget child;
-  final Alignment alignment;
+  static const alignment = Alignment.centerRight;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(

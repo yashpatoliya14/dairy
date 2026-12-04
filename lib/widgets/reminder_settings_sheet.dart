@@ -248,6 +248,7 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: T.t('Close'),
                   icon: const Icon(LucideIcons.x, color: Colors.grey),
                   onPressed: () => Navigator.pop(context),
                 ),
