@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../ui/ui.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/customer_search.dart' show normalizeDigits;
 
 bool isValidBulkCustomerName(String raw) {
   final name = raw.trim();
@@ -20,7 +21,7 @@ bool isValidBulkCustomerName(String raw) {
 }
 
 String normalizeBulkPhoneDigits(String raw) {
-  var digits = raw.replaceAll(RegExp(r'\D'), '');
+  var digits = normalizeDigits(raw).replaceAll(RegExp(r'\D'), '');
   if (digits.length == 12 && digits.startsWith('91')) {
     digits = digits.substring(2);
   } else if (digits.length == 11 && digits.startsWith('0')) {
@@ -28,6 +29,10 @@ String normalizeBulkPhoneDigits(String raw) {
   }
   return digits;
 }
+
+/// Liters or price typed in English, Gujarati or Hindi digits; null if not a number.
+double? parseBulkNumber(String? raw) =>
+    double.tryParse(normalizeDigits(raw ?? '').trim().replaceAll(',', '.'));
 
 String? validateBulkPhoneInput(String? raw) {
   final digits = normalizeBulkPhoneDigits(raw ?? '');
@@ -380,8 +385,8 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       final draft = _drafts[i];
       final name = draft.nameCtrl.text.trim();
       final phone = normalizeBulkPhoneDigits(draft.phoneCtrl.text);
-      final liters = double.tryParse(draft.litersCtrl.text.trim().replaceAll(',', '.'));
-      final price = double.tryParse(draft.priceCtrl.text.trim().replaceAll(',', '.'));
+      final liters = parseBulkNumber(draft.litersCtrl.text);
+      final price = parseBulkNumber(draft.priceCtrl.text);
 
       if (!isValidBulkCustomerName(name)) {
         Get.snackbar(
@@ -837,8 +842,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                           const TextInputType.numberWithOptions(decimal: true),
                                       autovalidateMode: AutovalidateMode.onUserInteraction,
                                       validator: (val) {
-                                        final d = double.tryParse(
-                                            (val ?? '').trim().replaceAll(',', '.'));
+                                        final d = parseBulkNumber(val);
                                         if (d == null || d <= 0 || d > 100) {
                                           return T.t('Enter a valid number');
                                         }
@@ -871,8 +875,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                           const TextInputType.numberWithOptions(decimal: true),
                                       autovalidateMode: AutovalidateMode.onUserInteraction,
                                       validator: (val) {
-                                        final d = double.tryParse(
-                                            (val ?? '').trim().replaceAll(',', '.'));
+                                        final d = parseBulkNumber(val);
                                         if (d == null || d < 0 || d > 500) {
                                           return T.t('Enter a valid number');
                                         }

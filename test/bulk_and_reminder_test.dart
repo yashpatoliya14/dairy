@@ -46,6 +46,18 @@ void main() {
       expect(isValidBulkCustomerName('12345'), isFalse);
     });
 
+    test('Gujarati and Hindi digits work in phone, liters and price', () {
+      expect(normalizeBulkPhoneDigits('૯૮૯૮૦ ૨૨૩૪૨'), '9898022342');
+      expect(normalizeBulkPhoneDigits('+९१ ९८७६५ ४३२१०'), '9876543210');
+      expect(validateBulkPhoneInput('૯૮૯૮૦૨૨૩૪૨'), isNull);
+      expect(parseBulkNumber('૨.૫'), 2.5);
+      expect(parseBulkNumber('६०'), 60);
+      expect(parseBulkNumber('1,5'), 1.5);
+      expect(parseBulkNumber('abc'), isNull);
+      expect(isValidBulkCustomerName('લક્ષ્મીબેન'), isTrue);
+      expect(isValidBulkCustomerName('श्री कृष्ण'), isTrue);
+    });
+
     test('normalizeBulkPhoneDigits & validateBulkPhoneInput work properly', () {
       expect(normalizeBulkPhoneDigits('+91 98980 22342'), '9898022342');
       expect(normalizeBulkPhoneDigits('09898022342'), '9898022342');
