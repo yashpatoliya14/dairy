@@ -32,6 +32,7 @@ import 'widgets/send_whatsapp_bill_sheet.dart';
 import 'widgets/reminder_settings_sheet.dart';
 import 'widgets/payment_qr_tile.dart';
 import 'widgets/support_bottom_sheet.dart';
+import 'widgets/voice_entry_sheet.dart';
 import 'widgets/whatsapp_messaging_screen.dart';
 
 Future<void> main() async {
@@ -1479,6 +1480,36 @@ const _navTabIcons = [
 ];
 const _navTabLabels = ['Dashboard', 'Customers', 'Messages', 'Settings'];
 
+/// Round mic in the middle of the bottom bar: opens voice milk entry.
+class _VoiceNavButton extends StatelessWidget {
+  const _VoiceNavButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Semantics(
+        button: true,
+        label: T.t('Voice entry'),
+        child: Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          elevation: 3,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: const SizedBox(
+              width: 52,
+              height: 52,
+              child: Icon(LucideIcons.mic, color: AppColors.brandDark, size: 26),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key, required this.api});
   final ApiService api;
@@ -1580,6 +1611,8 @@ class _DashboardState extends State<Dashboard> {
           ? Get.find<AppController>().navOrder.toList()
           : const [0, 1, 2, 3];
       final currentTab = _currentTab ?? order.first;
+      // Bottom bar slots: the tabs with the voice entry mic (null) in the middle.
+      final List<int?> slots = [...order.take(2), null, ...order.skip(2)];
       // Back on any main tab asks before leaving the app. Sheets, dialogs and inner screens are
       // routes above this one, so Back closes them first as usual.
       return PopScope(
@@ -1645,9 +1678,10 @@ class _DashboardState extends State<Dashboard> {
           ),
           child: NavigationBar(
             backgroundColor: const Color(0xff1b4d36),
-            selectedIndex: order.indexOf(currentTab),
+            selectedIndex: slots.indexOf(currentTab),
             onDestinationSelected: (index) {
-              final page = order[index];
+              final page = slots[index];
+              if (page == null) return; // the mic handles its own tap
               if (page == 2) {
                 _messagesKey.currentState?.reload();
               } else if (page == 0) {
@@ -1656,11 +1690,14 @@ class _DashboardState extends State<Dashboard> {
               setState(() => _currentTab = page);
             },
             destinations: [
-              for (final page in order)
-                NavigationDestination(
-                  icon: Icon(_navTabIcons[page]),
-                  label: T.t(_navTabLabels[page]),
-                ),
+              for (final page in slots)
+                if (page == null)
+                  _VoiceNavButton(onTap: () => showVoiceEntrySheet(context, controller))
+                else
+                  NavigationDestination(
+                    icon: Icon(_navTabIcons[page]),
+                    label: T.t(_navTabLabels[page]),
+                  ),
             ],
           ),
         ),
