@@ -3,10 +3,12 @@ import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'app_date_picker.dart';
 
+import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
 import '../controllers/monthly_entries_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
+import '../services/resume_refresh.dart';
 import '../services/milk_card_pdf.dart';
 import '../services/milk_card_share.dart';
 import 'balance_overview_card.dart';
@@ -32,8 +34,11 @@ class MonthlyEntriesScreen extends StatefulWidget {
   State<MonthlyEntriesScreen> createState() => _MonthlyEntriesScreenState();
 }
 
-class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
+class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with ResumeRefreshMixin {
   late final MonthlyEntriesController controller;
+
+  @override
+  void onAppResumed() => controller.loadMonth();
 
   @override
   void initState() {
@@ -128,13 +133,13 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
-        title: Obx(() => Text(
+        title: AppHeaderTitle(icon: LucideIcons.receipt, child: Obx(() => Text(
           _monthLabel(
             controller.selectedMonth.value,
             controller.selectedYear.value,
           ),
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        )),
+        ))),
         actions: [
           IconButton(
             tooltip: T.t('Refresh'),
@@ -760,7 +765,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
 
   Future<void> _pickMonthYear(BuildContext context) async {
     final now = DateTime.now();
-    final result = await showAppDatePicker(
+    final result = await showAppMonthPicker(
       context: context,
       initialDate: DateTime(
         controller.selectedYear.value,
@@ -768,7 +773,6 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> {
       ),
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12),
-      initialDatePickerMode: DatePickerMode.year,
     );
     if (result != null) {
       controller.setMonthYear(result.year, result.month);

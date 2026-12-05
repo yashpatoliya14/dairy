@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'app_date_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
@@ -67,8 +68,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  /// Tab opened again: keep the list on screen and refresh it quietly.
   void reload() {
-    _loadData();
+    _loadData(silent: _dailyData != null);
   }
 
   @override
@@ -93,18 +95,35 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
   Future<void> _loadData({bool silent = false}) async {
     if (!silent) {
+      // Show the saved list for this day at once, then refresh it in the background.
+      final date = _formattedDate;
+      final cached = await widget.api.cachedDailySummary(date);
+      if (!mounted || date != _formattedDate) return;
+      if (cached != null) {
+        setState(() {
+          _dailyData = cached;
+          _loading = false;
+          _errorMessage = null;
+          _selectedFilter = _hasEntriesToSend(cached) ? 'entry_done' : 'sent';
+        });
+        silent = true;
+      }
+    }
+    if (!silent) {
       setState(() {
         _loading = true;
         _errorMessage = null;
       });
     }
 
+    final requested = _formattedDate;
     try {
       final res = await widget.api.getDailySummary(
-        date: _formattedDate,
+        date: requested,
         showLoader: !silent,
       );
-      if (mounted) {
+      // Drop a slow reply for a day the user already switched away from.
+      if (mounted && requested == _formattedDate) {
         setState(() {
           _dailyData = res;
           if (!silent) {
@@ -282,15 +301,26 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     final phoneCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${T.t('Add Phone Number')} - $name'),
+    void submit(BuildContext ctx) {
+      if (formKey.currentState?.validate() == true) {
+        Navigator.of(ctx).pop('+91${phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}');
+      }
+    }
+
+    final saved = await showAppDialog<String>(
+      context,
+      Builder(
+        builder: (ctx) => AppDialog(
+        icon: LucideIcons.phone,
+        title: '${T.t('Add Phone Number')} - $name',
         content: Form(
           key: formKey,
           child: TextFormField(
             controller: phoneCtrl,
+            autofocus: true,
             keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => submit(ctx),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(10),
@@ -311,19 +341,14 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          AppButton.outline(
+            label: T.t('Cancel'),
+            size: AppButtonSize.medium,
             onPressed: () => Navigator.of(ctx).pop(null),
-            child: Text(T.t('Cancel')),
           ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() == true) {
-                Navigator.of(ctx).pop('+91${phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}');
-              }
-            },
-            child: Text(T.t('Save')),
-          ),
+          AppButton(label: T.t('Save'), size: AppButtonSize.medium, onPressed: () => submit(ctx)),
         ],
+        ),
       ),
     );
 
@@ -345,8 +370,17 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  String? get _appLanguage =>
+      Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : null;
+
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
-    if (blockIfNoDailyPlan(context)) return;
+    final noDaily = Get.isRegistered<DashboardController>() &&
+        !Get.find<DashboardController>().dailyMessagesAllowed;
+    // No bill at all in the plan: explain and offer an upgrade.
+    if (noDaily && apiBillKinds().isEmpty) {
+      blockIfNoDailyPlan(context);
+      return;
+    }
     final customer = item['customer'] as Map? ?? {};
     final cid = '${customer['id']}';
     final name = '${customer['name'] ?? 'Customer'}'.trim();
@@ -354,6 +388,17 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     final cleanPhone = _cleanPhone(phone);
     if (cleanPhone.length < 10) {
       await _promptEnterPhone(item);
+      return;
+    }
+    // Plan without daily messages: send this customer a bill the plan does include (monthly first).
+    if (noDaily) {
+      await SendWhatsAppBillSheet.show(
+        context,
+        api: widget.api,
+        customer: Map<String, dynamic>.from(customer),
+        initialBillType: BillType.monthly,
+      );
+      if (mounted) await _loadData();
       return;
     }
 
@@ -366,6 +411,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         customerId: cid,
         date: _formattedDate,
         message: message,
+        language: _appLanguage,
       );
 
       if (mounted) {
@@ -449,22 +495,18 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   /// Dialog: one tile per bill kind; kinds outside the plan are locked and lead to Choose a plan.
   Future<BillType?> _pickBulkBillType(int count, List<BillType> allowed) {
     var picked = allowed.first;
-    const green = Color(0xff2d7a55);
-    return showDialog<BillType>(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(T.t('Send WhatsApp Messages'),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          content: SingleChildScrollView(
-            child: Column(
+    return showAppDialog<BillType>(
+      context,
+      Builder(
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (ctx, setLocal) => AppDialog(
+            icon: LucideIcons.send,
+            title: T.t('Send WhatsApp Messages'),
+            message: '${T.t('Which bill do you want to send to')} $count ${T.t('customers')}?',
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('${T.t('Which bill do you want to send to')} $count ${T.t('customers')}?'),
-                const SizedBox(height: 10),
                 for (final t in BillType.values)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -488,23 +530,25 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                   ),
               ],
             ),
+            actions: [
+              AppButton.outline(
+                label: T.t('Cancel'),
+                size: AppButtonSize.medium,
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+              ),
+              AppButton(
+                label: T.t('Send Now'),
+                icon: LucideIcons.send,
+                size: AppButtonSize.medium,
+                onPressed: () => Navigator.of(dialogCtx).pop(picked),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: Text(T.t('Cancel')),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(dialogCtx).pop(picked),
-              icon: const Icon(LucideIcons.send, size: 16),
-              label: Text(T.t('Send Now')),
-              style: FilledButton.styleFrom(backgroundColor: green),
-            ),
-          ],
         ),
       ),
     );
   }
+
 
   static const _bulkTypeHints = {
     BillType.daily: "Today's milk entry",
@@ -526,9 +570,13 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xffe8f5e9) : Colors.white,
+            // Locked kinds get a grey fill and amber lock so they read as unavailable at a glance.
+            color: locked ? const Color(0xfff1f5f9) : (selected ? const Color(0xffe8f5e9) : Colors.white),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: selected ? green : const Color(0xffe2e8f0), width: selected ? 1.5 : 1),
+            border: Border.all(
+              color: locked ? const Color(0xffcbd5e1) : (selected ? green : const Color(0xffe2e8f0)),
+              width: selected ? 1.5 : 1,
+            ),
           ),
           child: Row(children: [
             Icon(billTypeIcons[t], size: 20, color: color),
@@ -548,7 +596,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                       ? LucideIcons.circleCheck
                       : LucideIcons.circle,
               size: 18,
-              color: color,
+              color: locked ? const Color(0xffd97706) : color,
             ),
           ]),
         ),
@@ -666,6 +714,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       final res = await widget.api.sendBulkDailyWhatsAppEntries(
         customerIds: customerIds,
         date: _formattedDate,
+        language: _appLanguage,
       );
 
       if (mounted) {
@@ -903,7 +952,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         automaticallyImplyLeading: false,
         backgroundColor: const Color(0xff1b4d36),
         elevation: 0,
-        title: Column(
+        title: AppHeaderTitle(icon: LucideIcons.messageCircle, child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -919,7 +968,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               ),
             ),
           ],
-        ),
+        )),
       ),
       body: RefreshIndicator(
         onRefresh: _loadData,
@@ -1020,7 +1069,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 Expanded(
                   child: SizedBox(
                     height: 36,
-                    child: TextField(
+                    child: TextField(textInputAction: TextInputAction.search, 
                       onChanged: (v) => setState(() => _searchQuery = v),
                       style: const TextStyle(fontSize: 13),
                       decoration: InputDecoration(

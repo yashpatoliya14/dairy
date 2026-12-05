@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:developer' as developer;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode;
 import 'package:http/http.dart' as http;
@@ -70,6 +71,20 @@ class ApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// The signed-in account (the token's `sub`), or null when signed out.
+  String? get accountId => _token == null ? null : extractJwtSubject(_token!);
+
+  static String? extractJwtSubject(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload is Map && payload['sub'] is String ? payload['sub'] as String : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Whether the current stored JWT token is expired.
@@ -280,6 +295,9 @@ class ApiService {
   Map<String, dynamic>? cachedPlanQuote(Map<String, dynamic> selection) =>
       _planQuotes[jsonEncode(selection)];
 
+  /// Prices depend on the current plan (upgrade credit), so drop them once it changes.
+  void clearPlanQuotes() => _planQuotes.clear();
+
   /// Server price for a plan selection (tier, periodMonths, weekly, customers...).
   Future<Map<String, dynamic>> planQuote(Map<String, dynamic> selection) async {
     final response = await _send('POST', '/api/plan-quote', body: selection);
@@ -293,6 +311,25 @@ class ApiService {
       Map<String, dynamic> selection) async {
     final response = await _send('POST', '/api/create-order',
         body: selection, showLoader: true, loaderMessage: 'Starting payment...');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// This account's purchases (plans and extra messages), newest first; `hasMore` for paging.
+  Future<Map<String, dynamic>> getPaymentHistory({int page = 1}) async {
+    final response = await _send('GET', '/api/payments/history?page=$page');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// Test server only: clears the plan and restarts the free trial.
+  Future<Map<String, dynamic>> resetPlanForTesting() async {
+    final response = await _send('POST', '/api/dev/reset-plan', showLoader: true, loaderMessage: 'Resetting plan...');
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  /// Razorpay order for [messages] extra WhatsApp messages this month (₹0.25 each).
+  Future<Map<String, dynamic>> createTopupOrder(int messages) async {
+    final response = await _send('POST', '/api/create-topup-order',
+        body: {'messages': messages}, showLoader: true, loaderMessage: 'Starting payment...');
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
@@ -597,10 +634,13 @@ class ApiService {
     required String customerId,
     required String date,
     String? message,
+    String? language,
   }) async {
     final body = <String, dynamic>{
       'customerId': customerId,
       'date': date,
+      // Picks the localized daily template (milk_daily_bill_*) on the server.
+      'language': ?language,
     };
     if (message != null && message.trim().isNotEmpty) {
       body['message'] = message.trim();
@@ -619,6 +659,7 @@ class ApiService {
   Future<Map<String, dynamic>> sendBulkDailyWhatsAppEntries({
     required List<String> customerIds,
     required String date,
+    String? language,
   }) async {
     final response = await _send(
       'POST',
@@ -626,6 +667,7 @@ class ApiService {
       body: {
         'customerIds': customerIds,
         'date': date,
+        'language': ?language,
       },
       showLoader: true,
       loaderMessage: 'Sending bulk entries...',
@@ -657,7 +699,40 @@ class ApiService {
       showLoader: showLoader,
       loaderMessage: 'Loading daily summary...',
     );
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final res = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final key = date ?? '${res['date'] ?? ''}';
+    if (key.isNotEmpty) {
+      _dailySummaries[key] = res;
+      unawaited(_persistDailySummary(key, res));
+    }
+    return res;
+  }
+
+  // Messages list per day, so the Messages tab opens instantly (also right after a restart).
+  final _dailySummaries = <String, Map<String, dynamic>>{};
+  static const _dailySummaryKey = 'daily_summary_cache';
+
+  Future<void> _persistDailySummary(String date, Map<String, dynamic> data) async {
+    try {
+      // Only the last day loaded is kept on disk: that is the one the tab opens on.
+      await (await SharedPreferences.getInstance())
+          .setString(_dailySummaryKey, jsonEncode({'date': date, 'data': data}));
+    } catch (_) {}
+  }
+
+  /// Last daily summary seen for [date] (memory, else disk), or null.
+  Future<Map<String, dynamic>?> cachedDailySummary(String date) async {
+    final mem = _dailySummaries[date];
+    if (mem != null) return mem;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_dailySummaryKey);
+      if (raw == null) return null;
+      final saved = jsonDecode(raw) as Map;
+      if (saved['date'] != date) return null;
+      return _dailySummaries[date] = Map<String, dynamic>.from(saved['data'] as Map);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> updateDailyMessageStatus({
@@ -734,7 +809,68 @@ class ApiService {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_tokenKey);
     await preferences.remove(_expiryKey);
+    // Nothing of this account may show for the next one signing in on this phone.
+    await _forgetAccountData();
   }
+
+  /// Clears what belongs to the signed-in account (QR, cached message lists), in memory and on disk.
+  Future<void> _forgetAccountData() async {
+    _paymentQr = null;
+    _paymentQrLoaded = false;
+    _dailySummaries.clear();
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_paymentQrKey);
+    await p.remove(_legacyPaymentQrKey);
+    await p.remove(_dailySummaryKey);
+    for (final key in p.getKeys().where((k) => k.startsWith('payment_')).toList()) {
+      await p.remove(key);
+    }
+    _countPending();
+  }
+
+  // ---- Payment QR: saved on the server per account; memory + disk copy of the signed-in account's.
+  static const _paymentQrKey = 'payment_qr_cache';
+  static const _legacyPaymentQrKey = 'payment_qr_b64'; // old phone-only copy, not tied to an account
+  Uint8List? _paymentQr;
+  bool _paymentQrLoaded = false;
+
+  /// This account's payment QR, or null. Asks the server once per sign-in; offline, the saved copy.
+  Future<Uint8List?> getPaymentQr() async {
+    if (_paymentQrLoaded) return _paymentQr;
+    try {
+      final response = await _send('GET', '/settings/payment-qr');
+      final image = (jsonDecode(response.body) as Map)['image'] as String?;
+      _rememberPaymentQr(image);
+      return _paymentQr;
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) rethrow;
+    } catch (_) {}
+    final saved = (await SharedPreferences.getInstance()).getString(_paymentQrKey);
+    return saved == null ? null : base64Decode(saved);
+  }
+
+  /// Saves (bytes) or removes (null) this account's payment QR on the server.
+  Future<void> setPaymentQr(Uint8List? bytes) async {
+    final response = await _send('PUT', '/settings/payment-qr',
+        body: {'image': bytes == null ? null : base64Encode(bytes)},
+        showLoader: true,
+        loaderMessage: 'Saving payment QR...');
+    _rememberPaymentQr((jsonDecode(response.body) as Map)['image'] as String?);
+  }
+
+  void _rememberPaymentQr(String? image) {
+    _paymentQr = image == null ? null : base64Decode(image);
+    _paymentQrLoaded = true;
+    unawaited(SharedPreferences.getInstance().then((p) async {
+      if (image == null) {
+        await p.remove(_paymentQrKey);
+      } else {
+        await p.setString(_paymentQrKey, image);
+      }
+      await p.remove(_legacyPaymentQrKey);
+    }));
+  }
+
 
   Future<Map<String, dynamic>> _authenticate(
     String path,
@@ -752,7 +888,10 @@ class ApiService {
     final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
     final token = data['token'] ?? data['accessToken'];
     if (token is String) {
+      // A fresh sign-in may be a different account: drop the previous one's QR and message list.
+      await _forgetAccountData();
       _token = token;
+      _countPending(); // the new account sees only its own queued entries
       final jwtExp = extractJwtExpiry(token);
       DateTime expiryDate;
       if (jwtExp != null) {
@@ -822,11 +961,16 @@ class ApiService {
               .timeout(timeout),
         'POST' =>
           await _client
-              .post(uri, headers: headers, body: jsonEncode(body))
+              // No body still sends an empty JSON object: the server's JSON parser rejects "null".
+              .post(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
               .timeout(timeout),
         'PATCH' =>
           await _client
-              .patch(uri, headers: headers, body: jsonEncode(body))
+              .patch(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
+              .timeout(timeout),
+        'PUT' =>
+          await _client
+              .put(uri, headers: headers, body: jsonEncode(body ?? const <String, dynamic>{}))
               .timeout(timeout),
         'DELETE' =>
           await _client
@@ -921,14 +1065,21 @@ class ApiService {
   /// Set when the server refuses a queued entry for good, so the UI can tell the user.
   final ValueNotifier<String?> rejectedEntry = ValueNotifier(null);
 
+  /// Entries queued by another account on this phone stay queued (and hidden) until that account
+  /// signs in again: they must never be sent with, or shown to, someone else's login.
+  /// Entries saved before accounts were recorded belong to whoever is signed in.
+  bool _isMine(Map<String, dynamic> e) => e['account'] == null || e['account'] == accountId;
+
+  void _countPending() => pendingEntries.value = (_outbox ?? const []).where(_isMine).length;
+
   Future<List<Map<String, dynamic>>> _loadOutbox() async {
     if (_outbox == null) {
       final raw = (await SharedPreferences.getInstance()).getString(_outboxKey);
       _outbox ??= raw == null
           ? []
           : (jsonDecode(raw) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      pendingEntries.value = _outbox!.length;
     }
+    _countPending();
     return _outbox!;
   }
 
@@ -936,7 +1087,7 @@ class ApiService {
   Future<void> loadOutbox() => _loadOutbox();
 
   Future<void> _saveOutbox() async {
-    pendingEntries.value = _outbox!.length;
+    _countPending();
     final ok = await (await SharedPreferences.getInstance()).setString(_outboxKey, jsonEncode(_outbox));
     if (!ok) throw const ApiException(0, 'Could not save the entry on this phone.');
   }
@@ -956,7 +1107,8 @@ class ApiService {
   /// shows at once and a slow server reply can't hide it.
   List<Map<String, dynamic>> queuedEntries({String? customerId, String? date}) => [
         for (final e in _outbox ?? const <Map<String, dynamic>>[])
-          if ((customerId == null || e['customerId'] == customerId) &&
+          if (_isMine(e) &&
+              (customerId == null || e['customerId'] == customerId) &&
               (date == null || e['entryDate'] == date))
             e,
       ];
@@ -995,6 +1147,7 @@ class ApiService {
     final outbox = await _loadOutbox();
     outbox.add({
       'customerId': customerId,
+      if (accountId != null) 'account': accountId,
       'requestId': _newRequestId(),
       'entryDate': date.toIso8601String().substring(0, 10),
       'liters': liters,
@@ -1005,7 +1158,7 @@ class ApiService {
       await _saveOutbox();
     } catch (_) {
       outbox.removeLast();
-      pendingEntries.value = outbox.length;
+      _countPending();
       rethrow;
     }
     unawaited(flushOutbox());
@@ -1017,15 +1170,19 @@ class ApiService {
     _outboxRetry?.cancel();
     try {
       final outbox = await _loadOutbox();
-      while (outbox.isNotEmpty && hasSession) {
-        final item = outbox.first;
+      while (hasSession) {
+        final index = outbox.indexWhere(_isMine);
+        if (index < 0) break;
+        final item = outbox[index];
         Map<String, dynamic>? saved; // the day's entry as the server stored it
         var accepted = false;
         try {
           final response = await _send(
             'POST',
             '/customers/${item['customerId']}/entries',
-            body: Map<String, dynamic>.from(item)..remove('customerId'),
+            body: Map<String, dynamic>.from(item)
+              ..remove('customerId')
+              ..remove('account'),
           );
           accepted = true;
           final body = jsonDecode(response.body);
@@ -1047,7 +1204,7 @@ class ApiService {
           // and shown once; upgrade to a review list if users hit this.
           rejectedEntry.value = '${item['entryDate']}: ${e.message}';
         }
-        outbox.removeAt(0);
+        outbox.removeAt(index);
         if (accepted) entriesDelivered++;
         if (saved != null) _delivered.add(saved);
         await _saveOutbox();

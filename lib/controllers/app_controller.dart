@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_service.dart';
+import '../services/resume_refresh.dart';
 import '../services/app_language.dart';
 import '../services/app_update_service.dart';
 import '../widgets/dairy_milk_loader.dart';
@@ -72,9 +73,18 @@ class AppController extends GetxController with WidgetsBindingObserver {
     super.onClose();
   }
 
+  DateTime? _backgroundSince;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _backgroundSince ??= DateTime.now();
+    }
     if (state == AppLifecycleState.resumed) {
+      final since = _backgroundSince;
+      _backgroundSince = null;
+      // The open screen reloads itself (only after a real trip away, never mid-payment).
+      if (since != null && api.hasSession) ResumeRefresh.appResumed(DateTime.now().difference(since));
       checkSessionValidity(remote: true);
       // Pick up changes made elsewhere (other phone, web app) while we were in the background.
       unawaited(api.prefetchMonthBundle());

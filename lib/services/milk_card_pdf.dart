@@ -383,3 +383,75 @@ Future<Uint8List> buildMilkCardPdf(MilkCardData d, {String lang = 'en', ui.Image
   ));
   return doc.save();
 }
+
+/// Where the QR code sits inside a payment-QR photo (RGBA bytes), so a GPay/PhonePe
+/// card with name, logo and UPI text around it can be cropped to just the code.
+/// Picks the tallest block of dark rows (text lines are short), then its widest block
+/// of dark columns, plus a small quiet zone. Null when nothing square-ish is found.
+/// shortcut: layout heuristic, not a QR decoder; use a real detector if odd photos crop badly.
+({int left, int top, int width, int height})? qrCodeBounds(Uint8List rgba, int w, int h) {
+  bool dark(int x, int y) {
+    final i = (y * w + x) * 4;
+    return rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114 < 110;
+  }
+
+  // Longest run of indexes where [has] is true, bridging gaps up to [maxGap].
+  (int, int)? longestRun(int n, bool Function(int) has, int maxGap) {
+    (int, int)? best;
+    int? start;
+    var last = -1;
+    for (var i = 0; i <= n; i++) {
+      final on = i < n && has(i);
+      if (on) {
+        if (start == null || i - last - 1 > maxGap) {
+          if (start != null && (best == null || last - start > best.$2 - best.$1)) best = (start, last);
+          start = i;
+        }
+        last = i;
+      }
+    }
+    if (start != null && (best == null || last - start > best.$2 - best.$1)) best = (start, last);
+    return best;
+  }
+
+  final rows = longestRun(h, (y) {
+    var n = 0;
+    for (var x = 0; x < w; x++) {
+      if (dark(x, y) && ++n >= 3) return true;
+    }
+    return false;
+  }, (h * 0.02).ceil());
+  if (rows == null) return null;
+  final cols = longestRun(w, (x) {
+    for (var y = rows.$1; y <= rows.$2; y++) {
+      if (dark(x, y)) return true;
+    }
+    return false;
+  }, (w * 0.02).ceil());
+  if (cols == null) return null;
+
+  final bw = cols.$2 - cols.$1 + 1, bh = rows.$2 - rows.$1 + 1;
+  final ratio = bw / bh;
+  if (ratio < 0.75 || ratio > 1.33 || bh < 0.2 * (w < h ? w : h)) return null;
+  final pad = (0.04 * (bw > bh ? bw : bh)).round();
+  final left = (cols.$1 - pad).clamp(0, w - 1), top = (rows.$1 - pad).clamp(0, h - 1);
+  final right = (cols.$2 + pad).clamp(0, w - 1), bottom = (rows.$2 + pad).clamp(0, h - 1);
+  return (left: left, top: top, width: right - left + 1, height: bottom - top + 1);
+}
+
+/// [qr] cropped to the QR code itself (see [qrCodeBounds]); [qr] unchanged when not found.
+Future<ui.Image> cropToQrCode(ui.Image qr) async {
+  final data = await qr.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final b = data == null ? null : qrCodeBounds(data.buffer.asUint8List(), qr.width, qr.height);
+  if (b == null) return qr;
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawImageRect(
+    qr,
+    Rect.fromLTWH(b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble()),
+    Rect.fromLTWH(0, 0, b.width.toDouble(), b.height.toDouble()),
+    Paint()..filterQuality = FilterQuality.none,
+  );
+  final cropped = await recorder.endRecording().toImage(b.width, b.height);
+  qr.dispose();
+  return cropped;
+}

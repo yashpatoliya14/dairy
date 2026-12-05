@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../ui/ui.dart';
 import 'app_language.dart';
 
 @JS('File')
@@ -41,16 +42,18 @@ Future<void> sendPdfFile(Uint8List pdf, String fileName, {required String phone,
     if ('$e'.contains('AbortError')) return; // user closed the share sheet
     if (!'$e'.contains('NotAllowedError')) rethrow;
     // Building the PDF outlasted the tap that started it (Safari), so ask for one more tap.
-    await Get.dialog<void>(AlertDialog(
-      content: Text(T.t('PDF ready')),
+    await Get.dialog<void>(AppDialog(
+      icon: Icons.picture_as_pdf_outlined,
+      title: T.t('PDF ready'),
       actions: [
-        TextButton(onPressed: Get.back, child: Text(T.t('Cancel'))),
-        FilledButton(
+        AppButton.outline(label: T.t('Cancel'), size: AppButtonSize.medium, onPressed: Get.back),
+        AppButton(
+          label: T.t('Send PDF'),
+          size: AppButtonSize.medium,
           onPressed: () {
             Get.back();
             _share(data).then((_) {}, onError: (_) {}); // runs inside this tap; a cancel is fine
           },
-          child: Text(T.t('Send PDF')),
         ),
       ],
     ));

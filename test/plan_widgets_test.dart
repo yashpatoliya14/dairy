@@ -46,7 +46,7 @@ void main() {
 
   for (final (status, expected) in [
     ('active', 'Standard Plan'),
-    ('trial', 'Free trial (all features)'),
+    ('trial', 'Free trial: Starter plan'),
     ('expired', 'Free trial ended'),
   ]) {
     testWidgets('plan card shows $status on a small phone', (tester) async {
@@ -69,7 +69,7 @@ void main() {
 
       expect(find.text(expected), findsOneWidget);
       expect(find.text('120 / 600').evaluate().length + find.text('600 / 600').evaluate().length, 1);
-      if (status == 'active') expect(find.textContaining('Renews on 1/1/2027'), findsOneWidget);
+      if (status == 'active') expect(find.textContaining('Renews on 01/01/2027'), findsOneWidget);
       if (status == 'trial') expect(find.textContaining('5 days left'), findsOneWidget);
       if (status == 'expired') expect(find.textContaining('Limit reached'), findsOneWidget);
     });
@@ -83,9 +83,12 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
     expect(find.text('Current plan'), findsOneWidget);
-    expect(find.textContaining('₹399', findRichText: true), findsOneWidget); // weekly carried over from the active plan
-    expect(find.text('₹3050 for 1 year'), findsOneWidget);
-    expect(find.textContaining('You save ₹538'), findsOneWidget);
+    // Yearly: full yearly amount, list price struck, 10% off badge; the bar is just Pay now.
+    expect(find.text('₹2,149'), findsOneWidget);
+    expect(find.text('₹2,388'), findsOneWidget);
+    expect(find.text('10% off'), findsWidgets);
+    expect(find.text('Pay now · ₹3,050'), findsOneWidget); // the server's quote
+    expect(find.textContaining('You save'), findsNothing);
   });
 
   testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
@@ -101,7 +104,7 @@ void main() {
     await tester.pump(); // first frame only: no waiting on the network
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
-    expect(find.text('₹3050 for 1 month'), findsOneWidget);
+    expect(find.text('Pay now · ₹3,050'), findsOneWidget);
     expect(find.byType(PlanSkeleton), findsNothing);
     await tester.pumpAndSettle();
   });
@@ -136,22 +139,35 @@ void main() {
     });
   }
 
-  testWidgets('Custom needs more than 300 customers: below that, Pay is off and Standard is suggested', (tester) async {
+  testWidgets('Custom: customers from a dropdown of 300, 400, 500...; messages follow the count', (tester) async {
     smallPhone(tester);
     controller.plan.assignAll({'status': 'active', 'tier': 'custom', 'customers': 450, 'periodMonths': 1, 'features': features});
     await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byType(TextField), 200);
-    expect(find.text('450'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '250');
+    // Old 450-customer plans open on the next valid size; lower plans are hidden on Custom.
+    expect(find.text('Starter'), findsNothing);
+    await tester.scrollUntilVisible(find.textContaining('500 WhatsApp messages / month'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<int>));
     await tester.pumpAndSettle();
-    expect(find.text('Custom plans start at 301 customers. For up to 300, choose Standard.'), findsNWidgets(2));
-    final pay = tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Pay now'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)));
-    expect(pay.onPressed, isNull);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('600 customers').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('600 WhatsApp messages / month'), findsOneWidget);
+    expect(find.text('₹599'), findsOneWidget); // 600 customers: ₹1 each less ₹1
+    expect(find.textContaining('₹599 / month'), findsOneWidget);
+  });
 
-    await tester.tap(find.text('500'));
+  testWidgets('on Standard yearly: Starter and monthly are hidden', (tester) async {
+    smallPhone(tester);
+    controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'customers': 300, 'periodMonths': 12, 'features': features});
+    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
     await tester.pumpAndSettle();
-    expect(find.text('Custom plans start at 301 customers.'), findsOneWidget);
+    expect(find.text('Starter'), findsNothing);
+    expect(find.text('Standard'), findsWidgets);
+    expect(find.text('Monthly'), findsNothing); // billing toggle hidden
   });
 }
+

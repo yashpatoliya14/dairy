@@ -215,7 +215,7 @@ class _PaymentEntrySheetState extends State<PaymentEntrySheet> {
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Color(0xff334155)),
                   ),
                   const SizedBox(height: 6),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.done, 
                     controller: _amount,
                     autofocus: true,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),

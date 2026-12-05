@@ -90,13 +90,8 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.17';
-  static const int currentBuildNumber = 82;
-
-  /// Play Store build: updates go through Play, never an in-app APK install (Play policy).
-  static const bool isPlayStore = bool.fromEnvironment('PLAY_STORE');
-  static const String playStoreUrl =
-      'https://play.google.com/store/apps/details?id=com.dairydesk.app';
+  static const String currentVersion = '1.1.32';
+  static const int currentBuildNumber = 94;
 
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;

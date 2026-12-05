@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/app_language.dart';
+import '../ui/ui.dart';
 
 class SupportHelper {
   static const String supportNumber = '9104152524';
@@ -70,80 +71,40 @@ class SupportHelper {
   /// Show the feedback dialog and send feedback message to 9104152524 on WhatsApp.
   static Future<void> showFeedbackDialog(BuildContext context) async {
     final feedbackController = TextEditingController();
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xfff3e8ff),
-                borderRadius: BorderRadius.circular(8),
+    final submitted = await showAppDialog<bool>(
+      context,
+      Builder(
+        builder: (dCtx) => AppDialog(
+          icon: LucideIcons.messageSquareText,
+          tone: AppTone.info,
+          title: T.t('Send feedback'),
+          message: T.t('Your feedback will be sent directly to our team via WhatsApp.'),
+          content: TextField(
+            controller: feedbackController,
+            maxLines: 4,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              hintText: T.t('Tell us what we can improve'),
+              filled: true,
+              fillColor: AppColors.page,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: BorderSide.none,
               ),
-              child: const Icon(
-                LucideIcons.messageSquareText,
-                size: 18,
-                color: Color(0xff9333ea),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                T.t('Send feedback'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              tooltip: T.t('Close'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => Navigator.pop(dCtx, false),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              T.t('Your feedback will be sent directly to our team via WhatsApp.'),
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: feedbackController,
-              maxLines: 4,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: T.t('Tell us what we can improve'),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                contentPadding: const EdgeInsets.all(12),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx, false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dCtx, true),
-            icon: const Icon(LucideIcons.send, size: 16),
-            label: Text(T.t('Send on WhatsApp')),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xff25D366),
-              foregroundColor: Colors.white,
+              contentPadding: const EdgeInsets.all(12),
             ),
           ),
-        ],
+          actions: [
+            AppButton(
+              label: T.t('Send on WhatsApp'),
+              icon: LucideIcons.send,
+              size: AppButtonSize.medium,
+              onPressed: () => Navigator.pop(dCtx, true),
+            ),
+            AppButton.text(label: T.t('Cancel'), expand: true, onPressed: () => Navigator.pop(dCtx, false)),
+          ],
+        ),
       ),
     );
 

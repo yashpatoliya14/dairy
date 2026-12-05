@@ -1,4 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -14,7 +16,9 @@ import 'services/app_language.dart';
 import 'services/customer_search.dart';
 import 'services/app_update_service.dart';
 import 'services/api_service.dart';
+import 'services/resume_refresh.dart';
 import 'services/notification_service.dart';
+import 'ui/ui.dart';
 import 'views/app_update_screen.dart';
 import 'views/bulk_add_customers_screen.dart';
 import 'widgets/dairy_milk_loader.dart';
@@ -32,10 +36,18 @@ import 'widgets/whatsapp_messaging_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Portrait on phones only. Tablets and foldables may rotate and resize (Play: large-screen support;
+  // Android 16 ignores orientation locks there anyway).
+  final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+  final shortestSide = view == null ? 0.0 : (view.physicalSize / view.devicePixelRatio).shortestSide;
+  if (shortestSide < 600) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  }
+  // Draw behind the status and navigation bars (Android 15 default); screens pad with SafeArea.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   try {
     await NotificationService.instance.initialize();
     await NotificationService.instance.requestPermissions();
@@ -174,10 +186,10 @@ TextTheme _buildTextTheme(String language) {
 /// (e.g. FilledButton's full-width minimum size).
 ThemeData appTheme(String currentLang) => ThemeData(
           colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xff2d7a55),
-            primary: const Color(0xff1b4d36),
+            seedColor: AppColors.brand,
+            primary: AppColors.brandDark,
           ),
-          scaffoldBackgroundColor: const Color(0xfff1f5f9),
+          scaffoldBackgroundColor: AppColors.page,
           textTheme: _buildTextTheme(currentLang),
           appBarTheme: const AppBarTheme(
             centerTitle: false,
@@ -192,8 +204,9 @@ ThemeData appTheme(String currentLang) => ThemeData(
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
+            // No statusBarColor: setting it calls Window.setStatusBarColor, deprecated in Android 15
+            // (edge-to-edge bars are transparent anyway). Only the icon colours are set.
             systemOverlayStyle: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
             ),
@@ -226,21 +239,65 @@ ThemeData appTheme(String currentLang) => ThemeData(
             }),
           ),
           cardTheme: const CardThemeData(
-            color: Colors.white,
+            color: AppColors.surface,
             elevation: 0,
             margin: EdgeInsets.symmetric(vertical: 5),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(18)),
-              side: BorderSide(color: Color(0xffe2e8f0)),
+              borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),
+              side: BorderSide(color: AppColors.line),
             ),
           ),
+          // Buttons, dialogs, sheets and snackbars all take their look from lib/ui/tokens.dart, so the
+          // Material widgets not yet moved to AppButton / AppDialog still match them.
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
+              backgroundColor: AppColors.brand,
+              foregroundColor: Colors.white,
               minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
             ),
+          ),
+          elevatedButtonTheme: ElevatedButtonThemeData(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.brand,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              minimumSize: const Size(64, 48),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+            ),
+          ),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.brand,
+              minimumSize: const Size(64, 48),
+              side: const BorderSide(color: AppColors.brand, width: 1.2),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+            ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.brand,
+              minimumSize: const Size(48, 44),
+              textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+            ),
+          ),
+          bottomSheetTheme: const BottomSheetThemeData(
+            backgroundColor: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+            showDragHandle: false,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+            ),
+          ),
+          snackBarTheme: SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: AppColors.ink,
+            contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
           ),
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
@@ -259,14 +316,14 @@ ThemeData appTheme(String currentLang) => ThemeData(
             ),
           ),
           dialogTheme: DialogThemeData(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
             elevation: 8,
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
             titleTextStyle: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Color(0xff192342),
+              color: AppColors.ink,
             ),
           ),
           useMaterial3: true,
@@ -649,7 +706,7 @@ class _AuthPageState extends State<AuthPage> {
                             Row(
                               children: [
                                 Expanded(
-                                  child: TextFormField(
+                                  child: TextFormField(textInputAction: TextInputAction.next, 
                                     controller: firstName,
                                     textCapitalization: TextCapitalization.words,
                                     decoration: InputDecoration(
@@ -671,7 +728,7 @@ class _AuthPageState extends State<AuthPage> {
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: TextFormField(
+                                  child: TextFormField(textInputAction: TextInputAction.next, 
                                     controller: lastName,
                                     textCapitalization: TextCapitalization.words,
                                     decoration: InputDecoration(
@@ -694,7 +751,7 @@ class _AuthPageState extends State<AuthPage> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            TextFormField(
+                            TextFormField(textInputAction: TextInputAction.next, 
                               controller: dairyName,
                               textCapitalization: TextCapitalization.words,
                               decoration: InputDecoration(
@@ -714,7 +771,7 @@ class _AuthPageState extends State<AuthPage> {
                               validator: _required,
                             ),
                             const SizedBox(height: 14),
-                            TextFormField(
+                            TextFormField(textInputAction: TextInputAction.next, 
                               controller: phone,
                               keyboardType: TextInputType.phone,
                               inputFormatters: [
@@ -754,7 +811,7 @@ class _AuthPageState extends State<AuthPage> {
                           ],
 
                           // Email or Mobile Field
-                          TextFormField(
+                          TextFormField(textInputAction: TextInputAction.next, 
                             controller: email,
                             keyboardType: signup
                                 ? TextInputType.emailAddress
@@ -804,7 +861,7 @@ class _AuthPageState extends State<AuthPage> {
                           const SizedBox(height: 14),
 
                           // Password Field
-                          TextFormField(
+                          TextFormField(textInputAction: TextInputAction.done, 
                             controller: password,
                             obscureText: obscurePassword,
                             decoration: InputDecoration(
@@ -1093,7 +1150,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(T.t('Forgot password'))),
+    appBar: AppBar(title: AppHeaderTitle(icon: LucideIcons.keyRound, child: Text(T.t('Forgot password')))),
     body: Form(
       key: formKey,
       child: ListView(
@@ -1106,7 +1163,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             ),
           ),
           const SizedBox(height: 20),
-          TextFormField(
+          TextFormField(textInputAction: TextInputAction.next, 
             controller: email,
             keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
@@ -1238,7 +1295,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(T.t('Reset password'))),
+    appBar: AppBar(title: AppHeaderTitle(icon: LucideIcons.keyRound, child: Text(T.t('Reset password')))),
     body: Form(
       key: formKey,
       child: ListView(
@@ -1251,7 +1308,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
             ),
           ),
           const SizedBox(height: 16),
-          TextFormField(
+          TextFormField(textInputAction: TextInputAction.done, 
             controller: code,
             keyboardType: TextInputType.number,
             maxLength: 6,
@@ -1270,7 +1327,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 : T.t('Enter the 6-digit reset code'),
           ),
           const SizedBox(height: 14),
-          TextFormField(
+          TextFormField(textInputAction: TextInputAction.next, 
             controller: password,
             obscureText: obscurePassword,
             decoration: InputDecoration(
@@ -1279,6 +1336,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 'Minimum 6 characters, 1 number, 1 special character',
               ),
               suffixIcon: IconButton(
+                tooltip: T.t('Show password'),
                 icon: Icon(
                   obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
                 ),
@@ -1289,12 +1347,13 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
             validator: _strongPasswordError,
           ),
           const SizedBox(height: 14),
-          TextFormField(
+          TextFormField(textInputAction: TextInputAction.done, 
             controller: confirmation,
             obscureText: obscureConfirm,
             decoration: InputDecoration(
               labelText: T.t('Confirm new password'),
               suffixIcon: IconButton(
+                tooltip: T.t('Show password'),
                 icon: Icon(
                   obscureConfirm ? LucideIcons.eye : LucideIcons.eyeOff,
                 ),
@@ -1354,7 +1413,7 @@ class _CodePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
+    appBar: AppBar(title: AppHeaderTitle(icon: LucideIcons.shieldCheck, child: Text(title))),
     body: ListView(
       padding: _pagePadding(context),
       children: [
@@ -1365,7 +1424,7 @@ class _CodePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        TextField(
+        TextField(textInputAction: TextInputAction.done, 
           controller: controller,
           keyboardType: TextInputType.number,
           maxLength: 6,
@@ -1431,6 +1490,26 @@ class Dashboard extends StatefulWidget {
 class _DashboardState extends State<Dashboard> {
   // Page id of the open tab; null opens the first tab of the user's bottom bar order.
   int? _currentTab;
+
+  /// Back in the app after a while: reload the visible tab (the dashboard itself reloads in AppController).
+  void _onAppResumed() {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final order = Get.isRegistered<AppController>() ? Get.find<AppController>().navOrder.toList() : const [0, 1, 2, 3];
+    switch (_currentTab ?? order.first) {
+      case 1:
+        controller.loadCustomers();
+      case 2:
+        _messagesKey.currentState?.reload(); // quiet: the list stays while it reloads
+      case 3:
+        controller.loadSettings();
+    }
+  }
+
+  @override
+  void dispose() {
+    ResumeRefresh.ticks.removeListener(_onAppResumed);
+    super.dispose();
+  }
   late final DashboardController controller;
   final GlobalKey<WhatsAppMessagingScreenState> _messagesKey =
       GlobalKey<WhatsAppMessagingScreenState>();
@@ -1441,6 +1520,7 @@ class _DashboardState extends State<Dashboard> {
     controller = Get.isRegistered<DashboardController>()
         ? Get.find<DashboardController>()
         : Get.put(DashboardController(widget.api));
+    ResumeRefresh.ticks.addListener(_onAppResumed);
 
     if (Get.isRegistered<AppController>()) {
       final appCtrl = Get.find<AppController>();
@@ -1459,7 +1539,7 @@ class _DashboardState extends State<Dashboard> {
           _messagesKey.currentState?.reload();
         } else if (payload == 'check_ledger') {
           setState(() => _currentTab = 0);
-        } else if (payload == 'morning_delivery') {
+        } else if (payload == 'morning_delivery' || payload == 'evening_delivery') {
           setState(() => _currentTab = 1);
         }
       },
@@ -1500,7 +1580,23 @@ class _DashboardState extends State<Dashboard> {
           ? Get.find<AppController>().navOrder.toList()
           : const [0, 1, 2, 3];
       final currentTab = _currentTab ?? order.first;
-      return Scaffold(
+      // Back on any main tab asks before leaving the app. Sheets, dialogs and inner screens are
+      // routes above this one, so Back closes them first as usual.
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final exit = await showAppConfirm(
+            context,
+            title: T.t('Exit Dairy Desk?'),
+            message: T.t('Your entries are saved. You can open the app again any time.'),
+            icon: LucideIcons.logOut,
+            cancelLabel: T.t('Stay'),
+            confirmLabel: T.t('Exit'),
+          );
+          if (exit) await SystemNavigator.pop();
+        },
+        child: Scaffold(
         body: IndexedStack(
           index: currentTab,
           children: [
@@ -1554,6 +1650,8 @@ class _DashboardState extends State<Dashboard> {
               final page = order[index];
               if (page == 2) {
                 _messagesKey.currentState?.reload();
+              } else if (page == 0) {
+                controller.loadTodaySummary(); // pick up messages sent from other tabs
               }
               setState(() => _currentTab = page);
             },
@@ -1565,6 +1663,7 @@ class _DashboardState extends State<Dashboard> {
                 ),
             ],
           ),
+        ),
         ),
       );
     });
@@ -1592,7 +1691,7 @@ class _DashboardState extends State<Dashboard> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           backgroundColor: const Color(0xff1b4d36),
-          title: Column(
+          title: AppHeaderTitle(icon: LucideIcons.users, child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1610,7 +1709,7 @@ class _DashboardState extends State<Dashboard> {
                 ),
               ),
             ],
-          ),
+          )),
           actions: const [],
         ),
         body: RefreshIndicator(
@@ -1635,7 +1734,7 @@ class _DashboardState extends State<Dashboard> {
               Container(
                 height: 36,
                 margin: const EdgeInsets.only(bottom: 10),
-                child: TextField(
+                child: TextField(textInputAction: TextInputAction.search, 
                   onChanged: controller.setSearch,
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
@@ -1645,6 +1744,7 @@ class _DashboardState extends State<Dashboard> {
                     prefixIcon: const Icon(LucideIcons.search, size: 16),
                     suffixIcon: controller.searchQuery.value.isNotEmpty
                         ? IconButton(
+                          tooltip: T.t('Clear search'),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                             icon: const Icon(LucideIcons.x, size: 14),
@@ -1807,47 +1907,16 @@ class _CustomerTile extends StatelessWidget {
     final name = '${customer['name'] ?? customer['fullName'] ?? 'Customer'}'.trim();
     final number = '${customer['uniqueNumber'] ?? customer['customerNumber'] ?? ''}'.trim();
 
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xfffee2e2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(LucideIcons.trash2, color: Color(0xffdc2626), size: 20),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                T.t('Delete Customer'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
+    final confirm = await showAppConfirm(
+      context,
+      title: T.t('Delete Customer'),
+      message: '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
           '${T.t('All milk entries and payment history for this customer will be removed.')}\n\n'
           '${T.t('Note: Customer numbers for other customers (e.g. 1, 2, 3, 5) will remain unchanged.')}',
-          style: const TextStyle(fontSize: 13, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xffdc2626)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(T.t('Delete')),
-          ),
-        ],
-      ),
+      icon: LucideIcons.trash2,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Delete'),
     );
 
     if (confirm == true) {
@@ -2286,8 +2355,14 @@ class CustomerDetailsPage extends StatefulWidget {
   State<CustomerDetailsPage> createState() => _CustomerDetailsPageState();
 }
 
-class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
+class _CustomerDetailsPageState extends State<CustomerDetailsPage> with ResumeRefreshMixin {
   late Map<String, dynamic> _customer;
+
+  @override
+  void onAppResumed() {
+    _refreshCustomerDetails();
+    _loadBalanceSummary();
+  }
   Map<String, dynamic>? _billSummary;
   bool _summaryLoaded = false;
 
@@ -2354,47 +2429,16 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
     final name = '${_customer['name'] ?? _customer['fullName'] ?? 'Customer'}'.trim();
     final number = '${_customer['uniqueNumber'] ?? _customer['customerNumber'] ?? ''}'.trim();
 
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xfffee2e2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(LucideIcons.trash2, color: Color(0xffdc2626), size: 20),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                T.t('Delete Customer'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
+    final confirm = await showAppConfirm(
+      context,
+      title: T.t('Delete Customer'),
+      message: '${T.t('Are you sure you want to delete customer')} $number ($name)?\n\n'
           '${T.t('All milk entries and payment history for this customer will be removed.')}\n\n'
           '${T.t('Note: Customer numbers for other customers (e.g. 1, 2, 3, 5) will remain unchanged.')}',
-          style: const TextStyle(fontSize: 13, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xffdc2626)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(T.t('Delete')),
-          ),
-        ],
-      ),
+      icon: LucideIcons.trash2,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Delete'),
     );
 
     if (confirm == true) {
@@ -2440,10 +2484,10 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
     return Scaffold(
       backgroundColor: const Color(0xfff1f5f9),
       appBar: AppBar(
-        title: Text(
+        title: AppHeaderTitle(icon: LucideIcons.user, child: Text(
           T.t('Customer details'),
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
+        )),
         backgroundColor: const Color(0xff1b4d36),
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
@@ -3022,42 +3066,14 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                T.t('Log out?'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close, size: 20),
-              tooltip: T.t('Close'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-            ),
-          ],
-        ),
-        content: Text(T.t('Are you sure you want to log out?')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(T.t('Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xffdc2626)),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(T.t('Log out')),
-          ),
-        ],
-      ),
+    final shouldLogout = await showAppConfirm(
+      context,
+      title: T.t('Log out?'),
+      message: T.t('Are you sure you want to log out?'),
+      icon: LucideIcons.logOut,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Log out'),
     );
     if (shouldLogout != true) return;
 
@@ -3155,10 +3171,10 @@ class _SettingsPageState extends State<SettingsPage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: Text(
+      title: AppHeaderTitle(icon: LucideIcons.settings, child: Text(
         T.t('Settings'),
         style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
-      ),
+      )),
     ),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
@@ -3384,14 +3400,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconColor: const Color(0xff0f766e),
                 title: T.t('Contact support'),
                 onTap: () => SupportHelper.showSupportSheet(context),
-              ),
-              const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
-              _SettingsListTile(
-                icon: LucideIcons.messageSquareText,
-                iconBg: const Color(0xfff3e8ff),
-                iconColor: const Color(0xff9333ea),
-                title: T.t('Send feedback'),
-                onTap: () => SupportHelper.showFeedbackDialog(context),
               ),
               const Divider(height: 1, indent: 54, endIndent: 14, color: Color(0xfff1f5f9)),
               _SettingsListTile(
@@ -3637,10 +3645,10 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: Text(
+      title: AppHeaderTitle(icon: LucideIcons.milk, child: Text(
         T.t('Default milk & price'),
         style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
-      ),
+      )),
     ),
     body: Form(
       key: formKey,
@@ -3703,7 +3711,7 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.next, 
                     controller: liters,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
@@ -3713,7 +3721,7 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
                     validator: _number,
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.done, 
                     controller: price,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
@@ -3910,6 +3918,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ),
                       IconButton(
+                        tooltip: T.t('Close'),
                         icon: const Icon(LucideIcons.x, size: 20),
                         onPressed: () => Navigator.pop(bottomSheetContext, false),
                       ),
@@ -3919,7 +3928,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextFormField(
+                        child: TextFormField(textInputAction: TextInputAction.next, 
                           controller: firstNameCtrl,
                           textCapitalization: TextCapitalization.words,
                           decoration: InputDecoration(
@@ -3931,7 +3940,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextFormField(
+                        child: TextFormField(textInputAction: TextInputAction.next, 
                           controller: lastNameCtrl,
                           textCapitalization: TextCapitalization.words,
                           decoration: InputDecoration(
@@ -3943,7 +3952,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.next, 
                     controller: dairyNameCtrl,
                     decoration: InputDecoration(
                       labelText: T.t('Dairy name'),
@@ -3952,7 +3961,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     validator: (v) => v == null || v.trim().isEmpty ? T.t('Required') : null,
                   ),
                   const SizedBox(height: 14),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.done, 
                     controller: phoneCtrl,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
@@ -4034,7 +4043,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xfff1f5f9),
     appBar: AppBar(
-      title: Text(T.t('Distributor Profile')),
+      title: AppHeaderTitle(icon: LucideIcons.store, child: Text(T.t('Distributor Profile'))),
       actions: [
         IconButton(
           tooltip: T.t('Refresh'),
@@ -4474,10 +4483,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: Text(
+      title: AppHeaderTitle(icon: LucideIcons.lock, child: Text(
         T.t('Change password'),
         style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
-      ),
+      )),
     ),
     body: Form(
       key: formKey,
@@ -4539,13 +4548,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.next, 
                     controller: current,
                     obscureText: hideCurrent,
                     decoration: InputDecoration(
                       labelText: T.t('Current password'),
                       prefixIcon: const Icon(LucideIcons.lock, size: 18),
                       suffixIcon: IconButton(
+                        tooltip: T.t('Show password'),
                         icon: Icon(
                           hideCurrent ? LucideIcons.eyeOff : LucideIcons.eye,
                           size: 18,
@@ -4558,13 +4568,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                         value == null || value.isEmpty ? T.t('Required') : null,
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.next, 
                     controller: next,
                     obscureText: hideNext,
                     decoration: InputDecoration(
                       labelText: T.t('New password'),
                       prefixIcon: const Icon(LucideIcons.lock, size: 18),
                       suffixIcon: IconButton(
+                        tooltip: T.t('Show password'),
                         icon: Icon(
                           hideNext ? LucideIcons.eyeOff : LucideIcons.eye,
                           size: 18,
@@ -4575,13 +4586,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                     validator: _strongPasswordError,
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  TextFormField(textInputAction: TextInputAction.done, 
                     controller: confirm,
                     obscureText: hideConfirm,
                     decoration: InputDecoration(
                       labelText: T.t('Confirm new password'),
                       prefixIcon: const Icon(LucideIcons.lock, size: 18),
                       suffixIcon: IconButton(
+                        tooltip: T.t('Show password'),
                         icon: Icon(
                           hideConfirm ? LucideIcons.eyeOff : LucideIcons.eye,
                           size: 18,
@@ -4642,8 +4654,69 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   String selectedCountryCode = '+91';
   String channel = 'whatsapp';
   bool busy = false;
+  final nameFocus = FocusNode();
+  // (name, number) pairs from the phone book; null until loaded or if access is denied.
+  List<(String, String)>? _contacts;
+  bool _contactsRequested = false;
 
   bool get isEdit => widget.customer != null;
+
+  /// Asks for contacts access the first time the name field is focused,
+  /// so typing a name can suggest matching phone-book entries.
+  Future<void> _loadContacts() async {
+    if (_contactsRequested || isEdit || kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    _contactsRequested = true;
+    try {
+      final status =
+          await FlutterContacts.permissions.request(PermissionType.read);
+      if (status != PermissionStatus.granted &&
+          status != PermissionStatus.limited) {
+        return;
+      }
+      final all = await FlutterContacts.getAll(
+        properties: {ContactProperty.phone},
+      );
+      final seen = <String>{};
+      final list = <(String, String)>[
+        for (final c in all)
+          for (final p in c.phones)
+            if ((c.displayName ?? '').trim().isNotEmpty &&
+                seen.add(
+                  '${c.displayName}|${p.number.replaceAll(RegExp(r'\D'), '')}',
+                ))
+              (c.displayName!.trim(), p.number),
+      ];
+      if (mounted) setState(() => _contacts = list);
+    } catch (_) {
+      // Contacts are only a typing shortcut; the form works without them.
+    }
+  }
+
+  Iterable<(String, String)> _matchContacts(String text) {
+    final q = text.trim().toLowerCase();
+    if (q.length < 2 || _contacts == null) return const [];
+    final qDigits = q.replaceAll(RegExp(r'\D'), '');
+    return _contacts!
+        .where(
+          (c) =>
+              c.$1.toLowerCase().contains(q) ||
+              (qDigits.length >= 3 &&
+                  c.$2.replaceAll(RegExp(r'\D'), '').contains(qDigits)),
+        )
+        .take(20);
+  }
+
+  void _fillFromContact((String, String) contact) {
+    final parsed = contactPhoneToForm(contact.$2);
+    setState(() {
+      selectedCountryCode = parsed.$1;
+      phone.text = parsed.$2;
+    });
+  }
 
   @override
   void initState() {
@@ -4652,6 +4725,9 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
     name = TextEditingController(text: c == null ? '' : '${c['name'] ?? ''}');
     liters = TextEditingController(text: _formatNumber(widget.defaultLiters));
     price = TextEditingController(text: _formatNumber(widget.defaultPrice));
+    nameFocus.addListener(() {
+      if (nameFocus.hasFocus) _loadContacts();
+    });
     final parsed = parseCustomerPhone(c == null ? '' : '${c['phoneNumber'] ?? ''}');
     selectedCountryCode = parsed.$1;
     phone = TextEditingController(
@@ -4662,6 +4738,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
   @override
   void dispose() {
     name.dispose();
+    nameFocus.dispose();
     liters.dispose();
     price.dispose();
     phone.dispose();
@@ -4760,33 +4837,19 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
       backgroundColor: _brandDark,
       foregroundColor: Colors.white,
       elevation: 0,
-      title: Text(
+      title: AppHeaderTitle(icon: LucideIcons.userPlus, child: Text(
         T.t(isEdit ? 'Edit customer' : 'Add customer'),
         style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
+      )),
     ),
     bottomNavigationBar: SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: SizedBox(
-          height: 52,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: _brand,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              textStyle: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            onPressed: busy ? null : save,
-            icon: busy
-                ? DairyMilkLoader.mini(color: Colors.white, size: 22)
-                : const Icon(Icons.check_rounded),
-            label: Text(T.t(isEdit ? 'Save changes' : 'Save customer')),
-          ),
+        child: AppButton(
+          label: T.t(isEdit ? 'Save changes' : 'Save customer'),
+          icon: Icons.check_rounded,
+          loading: busy,
+          onPressed: save,
         ),
       ),
     ),
@@ -4796,15 +4859,62 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           _section(T.t('Contact'), Icons.badge_outlined, [
-          TextFormField(
-            controller: name,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: _field(T.t('Full name'), icon: Icons.person_outline),
-            validator: _required,
+          // Typing a name suggests phone contacts; picking one fills name + phone.
+          RawAutocomplete<(String, String)>(
+            textEditingController: name,
+            focusNode: nameFocus,
+            optionsBuilder: (value) => _matchContacts(value.text),
+            displayStringForOption: (c) => c.$1,
+            onSelected: _fillFromContact,
+            fieldViewBuilder: (context, controller, focusNode, _) =>
+                TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration:
+                      _field(T.t('Full name'), icon: Icons.person_outline),
+                  validator: _required,
+                ),
+            optionsViewBuilder: (context, onSelected, options) => Align(
+              alignment: Alignment.topLeft,
+              child: Material(
+                elevation: 4,
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: 260,
+                    maxWidth: MediaQuery.sizeOf(context).width - 64,
+                  ),
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    children: [
+                      for (final c in options)
+                        ListTile(
+                          dense: true,
+                          leading: const CircleAvatar(
+                            radius: 16,
+                            backgroundColor: Color(0xffe6f2ec),
+                            child: Icon(Icons.person, size: 18, color: _brand),
+                          ),
+                          title: Text(
+                            c.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(c.$2),
+                          onTap: () => onSelected(c),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 14),
-          TextFormField(
+          TextFormField(textInputAction: TextInputAction.next, 
             controller: phone,
             keyboardType: TextInputType.phone,
             inputFormatters: [
@@ -4917,7 +5027,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: TextFormField(
+                  child: TextFormField(textInputAction: TextInputAction.next, 
                     controller: price,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: _field(T.t('Price per liter'), suffix: '₹/L'),
@@ -5170,6 +5280,19 @@ String buildCustomerPhoneNumber(String rawPhone, String countryCode) {
   }
 
   return ('', clean);
+}
+
+/// Splits a phone-book number ("+91 98765-43210", "098765 43210") into the
+/// add-customer form's (country code, number field) values.
+(String, String) contactPhoneToForm(String number) {
+  final raw = number.replaceAll(RegExp(r'[^\d+]'), '');
+  var parsed = parseCustomerPhone(raw);
+  // Numbers saved without a country code are local Indian numbers.
+  if (parsed.$1.isEmpty && !raw.startsWith('+')) parsed = ('+91', raw);
+  return (
+    parsed.$1,
+    parsed.$1 == '+91' ? toIndianMobile(parsed.$2) : parsed.$2,
+  );
 }
 
 String? _validateCustomerPhone(

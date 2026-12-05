@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../ui/ui.dart';
 import '../controllers/monthly_entries_controller.dart';
 import '../services/app_language.dart';
 
@@ -76,21 +77,14 @@ class OtherItemsSection extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, Map<String, dynamic> item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(T.t('Delete item?')),
-        content: Text('${item['name']} • ₹${item['amount']}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(T.t('Cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xffdc2626)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(T.t('Delete')),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: T.t('Delete item?'),
+      message: '${item['name']} • ₹${item['amount']}',
+      icon: LucideIcons.trash2,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Delete'),
     );
     if (confirmed != true) return;
     final ok = await controller.deleteOtherItem('${item['id']}');
