@@ -9,15 +9,17 @@ plugins {
 
 // Dev builds pass --dart-define=API_BASE_URL=<dev server>; prod builds use the default URL.
 // Dev gets its own package id and name so both apps can be installed side by side.
-val isDevBuild = (project.findProperty("dart-defines") as String?).orEmpty()
+val dartDefines = (project.findProperty("dart-defines") as String?).orEmpty()
     .split(",").filter { it.isNotBlank() }
     .map { String(Base64.getDecoder().decode(it)) }
-    .any { it.startsWith("API_BASE_URL=") }
+val isDevBuild = dartDefines.any { it.startsWith("API_BASE_URL=") }
+// Play Store build (--dart-define=PLAY_STORE=true): Play forbids self-updates, so drop the install permission.
+val isPlayBuild = "PLAY_STORE=true" in dartDefines
 
 android {
     namespace = "com.example.dairy"
     compileSdk = 36
-    // ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358" // jni plugin needs NDK 28
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -43,13 +45,19 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (isDevBuild) "com.dairydesk.management.dev" else "com.dairydesk.management"
+        applicationId = when {
+            isDevBuild -> "com.dairydesk.management.dev"
+            isPlayBuild -> "com.dairydesk.app"
+            else -> "com.dairydesk.management" // GitHub APK: keep the id existing users have installed
+        }
         manifestPlaceholders["appLabel"] = if (isDevBuild) "Dairy Desk Dev" else "Dairy Desk"
         minSdk = flutter.minSdkVersion
-        targetSdk = 35
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+
+    if (isPlayBuild) sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
 
     buildTypes {
         release {

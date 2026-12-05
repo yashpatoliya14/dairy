@@ -90,8 +90,13 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.16';
-  static const int currentBuildNumber = 78;
+  static const String currentVersion = '1.1.17';
+  static const int currentBuildNumber = 82;
+
+  /// Play Store build: updates go through Play, never an in-app APK install (Play policy).
+  static const bool isPlayStore = bool.fromEnvironment('PLAY_STORE');
+  static const String playStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.dairydesk.app';
 
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;
@@ -107,7 +112,7 @@ class AppUpdateService {
   /// Downloads the new APK inside the app and opens Android's installer when done.
   /// Auto-starts once per session; [force] re-runs it (Install / Retry button).
   void startAutoUpdate(AppVersionInfo info, {bool force = false}) {
-    if (kIsWeb || !Platform.isAndroid || _otaSub != null) return;
+    if (isPlayStore || kIsWeb || !Platform.isAndroid || _otaSub != null) return;
     if (!force && downloadStatus.value.isNotEmpty) return;
     downloadStatus.value = 'downloading';
     downloadProgress.value = 0;
@@ -228,7 +233,7 @@ class AppUpdateService {
 
   /// Opens the APK link in the browser (fallback when the in-app download fails).
   Future<bool> launchDownloadUrl(String url) async {
-    final uri = Uri.parse(resolveDownloadUrl(url));
+    final uri = Uri.parse(isPlayStore ? playStoreUrl : resolveDownloadUrl(url));
     try {
       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (launched) return true;

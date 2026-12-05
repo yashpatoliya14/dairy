@@ -327,8 +327,8 @@ class AppUpdateScreen extends StatelessWidget {
 
                   const SizedBox(height: 12),
 
-                  // Secondary Action: Copy APK Link
-                  InkWell(
+                  // Secondary Action: Copy APK Link (not in the Play build: no sideload links)
+                  if (!AppUpdateService.isPlayStore) InkWell(
                     onTap: () {
                       Clipboard.setData(
                         ClipboardData(text: info.downloadUrl),
