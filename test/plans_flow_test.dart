@@ -112,7 +112,7 @@ void main() {
 
   testWidgets('extra messages: the chosen pack sets the buy button; buying asks the server for that pack', (tester) async {
     await open(tester, {'status': 'trial', 'tier': null});
-    await scrollTo(tester, find.text('Need more messages this month?'));
+    await scrollTo(tester, find.text('Need more messages?'));
     expect(find.text('Buy 500 messages · ₹125'), findsOneWidget); // default pack
     await tester.tap(find.text('1,000 · ₹250'));
     await tester.pumpAndSettle();
@@ -129,7 +129,7 @@ void main() {
     await open(tester, {'status': 'expired', 'tier': null});
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
     await tester.pumpAndSettle();
-    expect(find.text('Need more messages this month?'), findsNothing);
+    expect(find.text('Need more messages?'), findsNothing);
   });
 
   testWidgets('the testing reset button is not in normal (live) builds', (tester) async {
@@ -170,7 +170,7 @@ void main() {
         theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
     await tester.pumpAndSettle();
     expect(find.text('Free trial: Starter plan'), findsOneWidget);
-    expect(find.textContaining('100 customers · 100 messages / month'), findsOneWidget);
+    expect(find.textContaining('100 customers · 100 messages'), findsOneWidget);
   });
 
   testWidgets('Settings card: yearly plan shows its full yearly amount, one "any message" line and Change plan', (tester) async {
@@ -182,7 +182,6 @@ void main() {
       'price': 179.08,
       'periodPrice': 2149,
       'quota': 700,
-      'topup': 500,
       'used': 64,
       'features': const {'daily': true},
       'renewsAt': '2027-12-03T10:00:00Z',
@@ -192,7 +191,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₹2,149 / year', findRichText: true), findsOneWidget);
     expect(find.textContaining('200 customers · Renews on 03/12/2027'), findsOneWidget);
-    expect(find.textContaining('includes 500 extra'), findsOneWidget);
+    expect(find.text('636 messages left'), findsOneWidget); // left over across months, no "this month"
+    expect(find.text('WhatsApp messages used'), findsOneWidget);
     expect(find.text('Send any message: daily, weekly, bi-weekly or monthly'), findsOneWidget);
     expect(find.text('Change plan'), findsOneWidget);
 

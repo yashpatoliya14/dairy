@@ -611,12 +611,12 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
               const Icon(LucideIcons.messageSquarePlus, color: _green, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(T.t('Need more messages this month?'),
+                child: Text(T.t('Need more messages?'),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
               ),
             ]),
             const SizedBox(height: 4),
-            Text(T.t('Buy extra WhatsApp messages at ₹0.25 each. They can be used until the end of this month.'),
+            Text(T.t('Buy extra WhatsApp messages at ₹0.25 each. Unused messages carry over to the next month.'),
                 style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1124,7 +1124,7 @@ class _ActivatedDialogState extends State<_ActivatedDialog> with SingleTickerPro
                   const SizedBox(height: 6),
                   Text(
                       widget.topupMessages != null
-                          ? '${widget.topupMessages} ${T.t('extra WhatsApp messages added for this month.')}'
+                          ? '${widget.topupMessages} ${T.t('extra WhatsApp messages added to your balance.')}'
                           : T.t('Thank you! Your new plan is active now.'),
                       textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.35)),
                   const SizedBox(height: 16),
@@ -1151,7 +1151,7 @@ class _ActivatedDialogState extends State<_ActivatedDialog> with SingleTickerPro
                         _row(LucideIcons.users, '${plan['customers']} ${T.t('customers')}'),
                       if (quota > 0)
                         _row(LucideIcons.messageCircle,
-                            '$quota ${T.t(widget.topupMessages != null ? 'messages this month' : 'messages / month')}'),
+                            '${plan['left'] ?? quota} ${T.t('messages left')}'),
                       if (renews != null)
                         _row(LucideIcons.calendarCheck,
                             '${T.t('Renews on')} ${_two(renews.day)}/${_two(renews.month)}/${renews.year}',

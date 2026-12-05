@@ -326,7 +326,7 @@ class ApiService {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  /// Razorpay order for [messages] extra WhatsApp messages this month (₹0.25 each).
+  /// Razorpay order for [messages] extra WhatsApp messages (₹0.25 each; they carry over).
   Future<Map<String, dynamic>> createTopupOrder(int messages) async {
     final response = await _send('POST', '/api/create-topup-order',
         body: {'messages': messages}, showLoader: true, loaderMessage: 'Starting payment...');

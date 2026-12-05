@@ -131,7 +131,7 @@ class PlanDetailsCard extends StatelessWidget {
           if (status == 'active')
             '${plan['customers']} ${T.t('customers')}'
                 '${renews != null ? ' · ${T.t('Renews on')} ${_date(renews)}' : ''}',
-          if (status == 'trial') '100 ${T.t('customers')} · 100 ${T.t('messages / month')}',
+          if (status == 'trial') '100 ${T.t('customers')} · 100 ${T.t('messages')}',
           if (status == 'trial' && trialEnds != null)
             '${daysLeft! <= 1 ? T.t('Last day') : '$daysLeft ${T.t('days left')}'}'
                 ' · ${T.t('Free till')} ${_date(trialEnds)}',
@@ -149,7 +149,6 @@ class PlanDetailsCard extends StatelessWidget {
                 : _green;
 
         final left = quota - used;
-        final topup = (plan['topup'] as num?)?.toInt() ?? 0;
         // Full amount for the billing period: ₹199 / month, or ₹2,149 / year.
         final periodPrice = (plan['periodPrice'] as num?)?.round() ?? price * (yearly ? 12 : 1);
         final action = status == 'active'
@@ -242,7 +241,7 @@ class PlanDetailsCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(T.t('WhatsApp messages this month'),
+                          child: Text(T.t('WhatsApp messages used'),
                               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
                         ),
                         Text('$used / $quota',
@@ -260,7 +259,7 @@ class PlanDetailsCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       left > 0
-                          ? '$left ${T.t('messages left')}${topup > 0 ? ' · ${T.t('includes')} $topup ${T.t('extra')}' : ''}'
+                          ? '$left ${T.t('messages left')}'
                           : T.t('Limit reached. Upgrade your plan to send more.'),
                       style: TextStyle(fontSize: 12, color: left > 0 ? _muted : Colors.red.shade700),
                     ),
