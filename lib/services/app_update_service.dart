@@ -90,11 +90,15 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.35';
-  static const int currentBuildNumber = 97;
+  static const String currentVersion = '1.1.36';
+  static const int currentBuildNumber = 98;
 
   /// Play Store build: updates go through Play, never an in-app APK install (Play policy).
   static const bool isPlayStore = bool.fromEnvironment('PLAY_STORE');
+
+  /// OTA (version check, update screen, in-app APK install) runs only in the Dev app (built with
+  /// API_BASE_URL). Prod builds never check for or install updates; they update through the store.
+  static const bool otaEnabled = bool.hasEnvironment('API_BASE_URL');
   static const String playStoreUrl =
       'https://play.google.com/store/apps/details?id=com.dairydesk.app';
 
@@ -112,7 +116,7 @@ class AppUpdateService {
   /// Downloads the new APK inside the app and opens Android's installer when done.
   /// Auto-starts once per session; [force] re-runs it (Install / Retry button).
   void startAutoUpdate(AppVersionInfo info, {bool force = false}) {
-    if (isPlayStore || kIsWeb || !Platform.isAndroid || _otaSub != null) return;
+    if (!otaEnabled || isPlayStore || kIsWeb || !Platform.isAndroid || _otaSub != null) return;
     if (!force && downloadStatus.value.isNotEmpty) return;
     downloadStatus.value = 'downloading';
     downloadProgress.value = 0;
@@ -152,7 +156,7 @@ class AppUpdateService {
   Future<AppVersionInfo?> checkForUpdate({
     bool silent = true,
   }) async {
-    if (kIsWeb) return null;
+    if (kIsWeb || !otaEnabled) return null;
     if (_inFlightCheck != null) {
       return _inFlightCheck;
     }
@@ -194,6 +198,7 @@ class AppUpdateService {
   void startPeriodicBackgroundChecks({
     Duration interval = const Duration(minutes: 1),
   }) {
+    if (!otaEnabled) return;
     _checkTimer?.cancel();
     _checkTimer = Timer.periodic(interval, (_) {
       checkForUpdate(silent: true);
@@ -208,6 +213,7 @@ class AppUpdateService {
   /// Replaces the current navigation stack completely with AppUpdateScreen.
   /// The user cannot access the dashboard or any other screen until they update.
   void navigateToUpdateScreen(AppVersionInfo info) {
+    if (!otaEnabled) return;
     hasUpdate.value = true;
     latestInfo.value = info;
     startAutoUpdate(info);

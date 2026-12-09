@@ -5,4 +5,8 @@
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:node="remove"/>
     <!-- Play allows USE_EXACT_ALARM only for alarm/calendar apps; reminders use SCHEDULE_EXACT_ALARM or inexact. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove"/>
+    <application>
+        <!-- No OTA outside the Dev app: drop ota_update's installer provider. -->
+        <provider android:name="sk.fourq.otaupdate.OtaUpdateFileProvider" tools:node="remove"/>
+    </application>
 </manifest>

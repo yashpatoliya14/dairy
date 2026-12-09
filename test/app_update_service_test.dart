@@ -24,4 +24,15 @@ void main() {
     service.startAutoUpdate(info);
     expect(service.downloadStatus.value, '');
   });
+
+  test('prod build (no API_BASE_URL) never checks or shows the update screen', () async {
+    expect(AppUpdateService.otaEnabled, isFalse);
+    expect(await service.checkForUpdate(), isNull);
+    service.navigateToUpdateScreen(AppVersionInfo.fromJson(
+      {'latestVersion': '9.9.9', 'buildNumber': 999},
+      currentVersion: AppUpdateService.currentVersion,
+      currentBuild: AppUpdateService.currentBuildNumber,
+    ));
+    expect(service.hasUpdate.value, isFalse);
+  });
 }

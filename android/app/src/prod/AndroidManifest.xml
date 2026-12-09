@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Prod (non-Dev) build: no OTA, so drop ota_update's install permissions and provider. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:node="remove"/>
+    <application>
+        <provider android:name="sk.fourq.otaupdate.OtaUpdateFileProvider" tools:node="remove"/>
+    </application>
+</manifest>

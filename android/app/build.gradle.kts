@@ -57,7 +57,10 @@ android {
         versionName = flutter.versionName
     }
 
-    if (isPlayBuild) sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
+    // OTA lives only in the Dev app: prod release builds drop ota_update's provider and install permissions.
+    if (!isDevBuild) {
+        sourceSets["release"].manifest.srcFile(if (isPlayBuild) "src/play/AndroidManifest.xml" else "src/prod/AndroidManifest.xml")
+    }
 
     buildTypes {
         release {
