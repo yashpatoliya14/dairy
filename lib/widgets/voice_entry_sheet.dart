@@ -1,5 +1,6 @@
 // Voice milk entry: listen in English, Gujarati or Hindi, find the customer and liters,
-// then save after a short countdown the user can cancel.
+// then save after a short countdown the user can cancel. The mic keeps listening, entry after
+// entry, until the user taps Cancel or presses back.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,9 @@ Future<void> showVoiceEntrySheet(BuildContext context, DashboardController contr
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    // Only Cancel or back close it: a stray tap or swipe must not cut the mic off mid-entry.
+    isDismissible: false,
+    enableDrag: false,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
@@ -34,6 +38,17 @@ const _langLabels = {'en': 'English', 'gu': 'ગુજરાતી', 'hi': 'ह�
 
 /// How long a clear match waits before it saves by itself.
 const _autoSaveDelay = Duration(seconds: 3);
+
+/// Errors that listening again cannot fix: show them and wait for the user.
+const _fatalErrors = {
+  'error_permission',
+  'error_insufficient_permissions',
+  'error_language_not_supported',
+  'error_language_unavailable',
+};
+
+/// Other errors in a row (network, busy) before giving up, so a broken recognizer does not loop.
+const _maxErrorStreak = 3;
 
 enum _Stage { starting, listening, result, error }
 
@@ -61,6 +76,12 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
   VoiceEntry? _entry;
   Map<String, dynamic>? _customer; // chosen customer (from the match or a tap)
   bool _saving = false;
+  bool _relistenQueued = false;
+  int _errorStreak = 0;
+
+  /// Shown under the mic while listening: the last saved entry, or why the last try found nothing.
+  String _note = '';
+  bool _noteIsSaved = false;
   late final AnimationController _countdown =
       AnimationController(vsync: this, duration: _autoSaveDelay)
         ..addStatusListener((s) {
@@ -83,6 +104,7 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
   }
 
   Future<void> _listen() async {
+    _relistenQueued = false;
     _countdown.stop();
     setState(() {
       _stage = _Stage.starting;
@@ -108,7 +130,7 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
       onResult: _onResult,
       listenOptions: SpeechListenOptions(
         localeId: _locales[_lang],
-        listenFor: const Duration(seconds: 12),
+        listenFor: const Duration(seconds: 30),
         pauseFor: const Duration(seconds: 3),
         partialResults: true,
         cancelOnError: true,
@@ -118,25 +140,48 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
     );
   }
 
-  void _onError(SpeechRecognitionError e) {
-    if (!mounted || _stage == _Stage.result) return;
-    setState(() {
-      _stage = _Stage.error;
-      _error = e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout'
-          ? T.t('Did not hear anything. Tap the mic and speak again.')
-          : T.t('Could not hear clearly. Please try again.');
+  /// Starts listening again shortly after the phone's recognizer stops (it ends every session).
+  void _relisten() {
+    if (_relistenQueued || !mounted) return;
+    _relistenQueued = true;
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted && _relistenQueued && _stage == _Stage.listening) _listen();
     });
   }
 
-  void _onStatus(String s) {
-    // Stopped without a final result (silence): use what was heard so far.
-    if (s == SpeechToText.doneStatus && mounted && _stage == _Stage.listening && _heard.isNotEmpty) {
+  void _onError(SpeechRecognitionError e) {
+    if (!mounted || _stage != _Stage.listening) return;
+    final silence = e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout';
+    if (!silence && (_fatalErrors.contains(e.errorMsg) || ++_errorStreak >= _maxErrorStreak)) {
+      setState(() {
+        _stage = _Stage.error;
+        _error = _fatalErrors.contains(e.errorMsg)
+            ? T.t('Voice entry needs microphone permission and Google speech on this phone.')
+            : T.t('Could not hear clearly. Please try again.');
+      });
+      return;
+    }
+    // Silence or a passing hiccup: keep the mic open.
+    if (_heard.isNotEmpty) {
       _handle([_heard]);
+    } else {
+      _relisten();
+    }
+  }
+
+  void _onStatus(String s) {
+    if (s != SpeechToText.doneStatus || !mounted || _stage != _Stage.listening) return;
+    // Stopped without a final result: use what was heard so far, or keep listening after silence.
+    if (_heard.isNotEmpty) {
+      _handle([_heard]);
+    } else {
+      _relisten();
     }
   }
 
   void _onResult(SpeechRecognitionResult r) {
-    if (!mounted) return;
+    if (!mounted || _stage != _Stage.listening) return;
+    _errorStreak = 0;
     setState(() => _heard = r.recognizedWords);
     if (r.finalResult) {
       _handle([for (final a in r.alternates) a.recognizedWords]);
@@ -152,6 +197,18 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
     if (entries.isEmpty) return;
     final entry = entries.firstWhere((e) => e.customer != null,
         orElse: () => entries.firstWhere((e) => e.candidates.isNotEmpty, orElse: () => entries.first));
+    if (entry.customer == null && entry.candidates.isEmpty) {
+      // Nothing to pick from: say why and keep listening instead of stopping the mic.
+      setState(() {
+        _note = entry.spokenName.isEmpty
+            ? '“${entry.transcript}”: ${T.t('Say the customer name and liters.')}'
+            : '${T.t('No customer found for')} "${entry.spokenName}".';
+        _noteIsSaved = false;
+        _heard = '';
+      });
+      _relisten();
+      return;
+    }
     setState(() {
       _stage = _Stage.result;
       _heard = entry.transcript;
@@ -187,22 +244,26 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
       mode: _entry?.replace == true ? 'replace' : null,
     );
     if (!mounted) return;
-    Navigator.of(context).pop();
+    setState(() => _saving = false);
     if (ok) {
       if (widget.parentContext.mounted) showSavedTick(widget.parentContext);
-      Get.snackbar(
-        T.t('Entry saved'),
-        '${customer['name']}: ${_entry?.replace == true ? '' : '+'}${_fmt(liters)} L',
-        snackPosition: SnackPosition.TOP,
-        backgroundColor: AppColors.successSoft,
-        colorText: const Color(0xff166534),
-        duration: const Duration(seconds: 2),
-      );
+      _note = '${T.t('Entry saved')}: ${customer['name']} '
+          '${_entry?.replace == true ? '' : '+'}${_fmt(liters)} L';
+      _noteIsSaved = true;
+      // Ready for the next customer: the sheet stays open until Cancel or back.
+      _listen();
     } else {
+      // Stay on this entry so Save now can retry it.
       notSavedBuzz();
       Get.snackbar(T.t('Entry not saved'), T.t('Please try again.'),
           snackPosition: SnackPosition.TOP, backgroundColor: AppColors.dangerSoft, colorText: AppColors.danger);
     }
+  }
+
+  void _close() {
+    _countdown.stop();
+    _relistenQueued = false;
+    Navigator.of(context).pop();
   }
 
   void _choose(Map<String, dynamic> c) {
@@ -263,6 +324,20 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
       case _Stage.starting:
       case _Stage.listening:
         return [
+          if (_note.isNotEmpty) ...[
+            Row(children: [
+              Icon(_noteIsSaved ? LucideIcons.circleCheck : LucideIcons.info,
+                  size: 18, color: _noteIsSaved ? const Color(0xff16a34a) : AppColors.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(_note,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _noteIsSaved ? const Color(0xff166534) : AppColors.ink2)),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.md),
+          ],
           _MicPulse(active: _stage == _Stage.listening),
           const SizedBox(height: AppSpace.md),
           Text(
@@ -275,11 +350,17 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
             ),
           ),
           const SizedBox(height: AppSpace.lg),
-          AppButton.outline(
-            label: T.t('Done'),
-            icon: LucideIcons.check,
-            onPressed: _heard.isEmpty ? null : () => _speech.stop().then((_) => _handle([_heard])),
-          ),
+          Row(children: [
+            Expanded(child: AppButton.outline(label: T.t('Cancel'), onPressed: _close)),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: AppButton(
+                label: T.t('Done'),
+                icon: LucideIcons.check,
+                onPressed: _heard.isEmpty ? null : () => _speech.stop().then((_) => _handle([_heard])),
+              ),
+            ),
+          ]),
         ];
       case _Stage.error:
         return [
@@ -287,7 +368,19 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
           const SizedBox(height: AppSpace.md),
           Text(_error, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink2, height: 1.4)),
           const SizedBox(height: AppSpace.lg),
-          AppButton(label: T.t('Try again'), icon: LucideIcons.mic, onPressed: _listen),
+          Row(children: [
+            Expanded(child: AppButton.outline(label: T.t('Cancel'), onPressed: _close)),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: AppButton(
+                  label: T.t('Try again'),
+                  icon: LucideIcons.mic,
+                  onPressed: () {
+                    _errorStreak = 0;
+                    _listen();
+                  }),
+            ),
+          ]),
         ];
       case _Stage.result:
         return _resultBody();
@@ -394,12 +487,7 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> with SingleTickerProv
         Expanded(
           child: AppButton.outline(
             label: T.t('Cancel'),
-            onPressed: _saving
-                ? null
-                : () {
-                    _countdown.stop();
-                    Navigator.of(context).pop();
-                  },
+            onPressed: _saving ? null : _close,
           ),
         ),
         const SizedBox(width: AppSpace.sm),

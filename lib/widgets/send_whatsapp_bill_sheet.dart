@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/milk_card_pdf.dart';
 import '../services/milk_card_share.dart';
+import '../services/whatsapp_fail_reason.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
 
@@ -520,7 +521,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       ));
       return;
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = '${T.t('Bill not sent.')} ${whatsAppFailReason(e)}');
     } finally {
       if (mounted) setState(() => _sending = false);
     }

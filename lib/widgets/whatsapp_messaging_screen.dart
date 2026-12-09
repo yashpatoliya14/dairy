@@ -12,6 +12,7 @@ import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
 import '../services/app_language.dart';
 import '../services/customer_search.dart';
+import '../services/whatsapp_fail_reason.dart';
 import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
@@ -418,16 +419,16 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         if (res['success'] == true && res['status'] != 'failed') {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('${T.t('WhatsApp message sent to')} $name via Business API!'),
+              content: Text('${T.t('WhatsApp message sent to')} $name ✓'),
               backgroundColor: const Color(0xff2d7a55),
             ),
           );
         } else {
-          final errStr = res['message'] ?? res['error'] ?? 'WhatsApp API failed to deliver';
+          final errStr = whatsAppFailReason(res['message'] ?? res['error']);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '${T.t('Failed to send WhatsApp message')}: $errStr',
+                '${T.t('Message not sent to')} $name. $errStr',
               ),
               backgroundColor: Colors.amber.shade900,
               behavior: SnackBarBehavior.floating,
@@ -445,7 +446,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${T.t('Error sending WhatsApp message')}: $e'),
+            content: Text('${T.t('Message not sent to')} $name. ${whatsAppFailReason(e)}'),
             backgroundColor: Colors.amber.shade900,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 5),
@@ -688,8 +689,8 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text([
-        '${T.t('Bulk messages finished')}: $sent ${T.t('sent')}',
-        if (failed > 0) '$failed ${T.t('failed')}',
+        '${T.t('Messages sent on WhatsApp')}: $sent',
+        if (failed > 0) '${T.t('Messages not sent')}: $failed',
         if (skipped > 0) '$skipped ${T.t('skipped (no entries or no mobile number)')}',
       ].join(' · ')),
       backgroundColor: sent == 0 && (failed > 0 || planBlock != null)
@@ -815,10 +816,10 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               SnackBar(
                 content: Text(
                   isAllFailed
-                      ? '${T.t('Failed to send WhatsApp messages')}: $failed ${T.t('failed')}. ${T.t('Please check your WhatsApp API connection.')}'
+                      ? '${T.t('Messages not sent')}: $failed. ${T.t('Please check your internet and try again.')}'
                       : isPartial
-                          ? '${T.t('Partially completed')}: $sent ${T.t('sent')}, $failed ${T.t('failed')}'
-                          : '${T.t('Bulk messages finished')}: $sent ${T.t('sent')}',
+                          ? '${T.t('Messages sent on WhatsApp')}: $sent · ${T.t('Messages not sent')}: $failed'
+                          : '${T.t('Messages sent on WhatsApp')}: $sent',
                 ),
                 backgroundColor: isAllFailed
                     ? Colors.red.shade700

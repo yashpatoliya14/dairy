@@ -140,6 +140,6 @@ void main() {
     expect(api.sentBills.map((b) => b['to']).toSet(), {'919876543210', '919123456780'});
     expect(api.sentBills.every((b) => b['type'] == 'weekly' && b['totalAmount'] == 100), isTrue);
     expect(api.sentBills.first['days'], hasLength(1));
-    expect(find.textContaining('Bulk messages finished: 2 sent'), findsOneWidget);
+    expect(find.textContaining('Messages sent on WhatsApp: 2'), findsOneWidget);
   });
 }
