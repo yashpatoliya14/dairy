@@ -134,6 +134,15 @@ class ApiService {
     );
   }
 
+  /// Signs in, or creates the account the first time, with a Google ID token.
+  Future<Map<String, dynamic>> googleLogin(String idToken) {
+    return _authenticate(
+      '/auth/google',
+      {'idToken': idToken},
+      loaderMessage: 'Logging in...',
+    );
+  }
+
   Future<Map<String, dynamic>> signup(
     String firstName,
     String lastName,

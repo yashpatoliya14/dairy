@@ -27,3 +27,9 @@
 
 # Play Core classes referenced by Flutter's deferred components (not used by this app)
 -dontwarn com.google.android.play.core.**
+
+# Google sign-in (Credential Manager): the Play Services provider is loaded by reflection
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}

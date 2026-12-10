@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -78,6 +79,10 @@ Future<void> main() async {
   }
   runApp(const DairyApp());
 }
+
+/// Web OAuth client ID from Google Cloud; Google signs the ID token for it and the server checks it.
+const googleWebClientId =
+    '194931445554-lk6nnuelqbb8jtgapq8so9a4vdtjd5g3.apps.googleusercontent.com';
 
 bool _isValidEmail(String email) {
   final trimmed = email.trim().toLowerCase();
@@ -446,16 +451,7 @@ class _AuthPageState extends State<AuthPage> {
         await widget.api.login(email.text.trim(), password.text);
         await widget.api.saveLastAccountEmail(email.text.trim());
       }
-      if (!mounted) return;
-      final dashCtrl = Get.isRegistered<DashboardController>()
-          ? Get.find<DashboardController>()
-          : Get.put(DashboardController(widget.api));
-      await dashCtrl.load().timeout(
-        const Duration(seconds: 8),
-        onTimeout: () => null,
-      );
-      if (!mounted) return;
-      Get.offAll(() => Dashboard(api: widget.api));
+      await _openDashboard();
     } catch (error) {
       final errStr = error.toString();
       if (errStr.contains('verify your email') || errStr.contains('Email not verified')) {
@@ -471,6 +467,44 @@ class _AuthPageState extends State<AuthPage> {
         }
       }
       if (mounted) _showMessage(errStr);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _openDashboard() async {
+    if (!mounted) return;
+    final dashCtrl = Get.isRegistered<DashboardController>()
+        ? Get.find<DashboardController>()
+        : Get.put(DashboardController(widget.api));
+    await dashCtrl.load().timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => null,
+    );
+    if (!mounted) return;
+    Get.offAll(() => Dashboard(api: widget.api));
+  }
+
+  /// Google account picker, then the server signs in or creates the account (no email code needed).
+  Future<void> continueWithGoogle() async {
+    setState(() => busy = true);
+    try {
+      final google = GoogleSignIn.instance;
+      await google.initialize(serverClientId: googleWebClientId);
+      await google.signOut(); // always show the account picker, so another account can be chosen
+      final account = await google.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) throw Exception(T.t('Google sign-in failed. Please try again.'));
+      final res = await widget.api.googleLogin(idToken);
+      final signedInEmail = (res['user'] as Map?)?['email'];
+      await widget.api.saveLastAccountEmail('${signedInEmail ?? account.email}');
+      await _openDashboard();
+    } on GoogleSignInException catch (e) {
+      if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
+        _showMessage(T.t('Google sign-in failed. Please try again.'));
+      }
+    } catch (error) {
+      if (mounted) _showMessage(error.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -960,6 +994,42 @@ class _AuthPageState extends State<AuthPage> {
                                     ],
                                   ),
                           ),
+
+                          if (!kIsWeb) ...[
+                            const SizedBox(height: 14),
+                            Row(children: [
+                              const Expanded(child: Divider()),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                child: Text(T.t('or'), style: const TextStyle(color: Colors.grey)),
+                              ),
+                              const Expanded(child: Divider()),
+                            ]),
+                            const SizedBox(height: 14),
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : continueWithGoogle,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xff1f2937),
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                side: const BorderSide(color: Color(0xffd1d5db)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Text(
+                                'G',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xff4285f4),
+                                ),
+                              ),
+                              label: Text(
+                                T.t('Continue with Google'),
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
