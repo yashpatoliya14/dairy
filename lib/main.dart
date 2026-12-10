@@ -473,16 +473,7 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Future<void> _openDashboard() async {
-    if (!mounted) return;
-    final dashCtrl = Get.isRegistered<DashboardController>()
-        ? Get.find<DashboardController>()
-        : Get.put(DashboardController(widget.api));
-    await dashCtrl.load().timeout(
-      const Duration(seconds: 8),
-      onTimeout: () => null,
-    );
-    if (!mounted) return;
-    Get.offAll(() => Dashboard(api: widget.api));
+    if (mounted) await openDashboard(widget.api);
   }
 
   /// Google account picker, then the server signs in or creates the account (no email code needed).
@@ -498,7 +489,16 @@ class _AuthPageState extends State<AuthPage> {
       final res = await widget.api.googleLogin(idToken);
       final signedInEmail = (res['user'] as Map?)?['email'];
       await widget.api.saveLastAccountEmail('${signedInEmail ?? account.email}');
-      await _openDashboard();
+      if (res['needsSetup'] == true) {
+        final user = (res['user'] as Map?) ?? const {};
+        Get.offAll(() => GoogleSetupPage(
+              api: widget.api,
+              firstName: '${user['firstName'] ?? ''}',
+              lastName: '${user['lastName'] ?? ''}',
+            ));
+      } else {
+        await _openDashboard();
+      }
     } on GoogleSignInException catch (e) {
       if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
         _showMessage(T.t('Google sign-in failed. Please try again.'));
@@ -1074,6 +1074,200 @@ class _AuthPageState extends State<AuthPage> {
   }
 }
 
+/// Loads the dashboard data (up to 8 s), then replaces every screen with the dashboard.
+Future<void> openDashboard(ApiService api) async {
+  final dashCtrl = Get.isRegistered<DashboardController>()
+      ? Get.find<DashboardController>()
+      : Get.put(DashboardController(api));
+  await dashCtrl.load().timeout(const Duration(seconds: 8), onTimeout: () => null);
+  Get.offAll(() => Dashboard(api: api));
+}
+
+/// After Google sign-in: name (prefilled from Google), dairy name and mobile, until the account has a mobile.
+class GoogleSetupPage extends StatefulWidget {
+  const GoogleSetupPage({super.key, required this.api, this.firstName = '', this.lastName = ''});
+  final ApiService api;
+  final String firstName, lastName;
+
+  @override
+  State<GoogleSetupPage> createState() => _GoogleSetupPageState();
+}
+
+class _GoogleSetupPageState extends State<GoogleSetupPage> {
+  final formKey = GlobalKey<FormState>();
+  late final firstName = TextEditingController(text: widget.firstName);
+  late final lastName = TextEditingController(text: widget.lastName);
+  final dairyName = TextEditingController();
+  final phone = TextEditingController();
+  bool busy = false;
+
+  @override
+  void dispose() {
+    firstName.dispose();
+    lastName.dispose();
+    dairyName.dispose();
+    phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (!formKey.currentState!.validate()) return;
+    setState(() => busy = true);
+    try {
+      await widget.api.updateProfile(
+        firstName: firstName.text.trim(),
+        lastName: lastName.text.trim(),
+        dairyName: dairyName.text.trim(),
+        phoneNumber: phone.text.trim(),
+      );
+      await openDashboard(widget.api);
+    } catch (error) {
+      if (mounted) _showAuthMessage(context, error);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  InputDecoration _field(String label, IconData icon, {String? hint, String? prefix}) =>
+      InputDecoration(
+        labelText: T.t(label),
+        hintText: hint,
+        prefixIcon: Icon(icon, size: 18),
+        prefixText: prefix,
+        prefixStyle: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xff111827)),
+        filled: true,
+        fillColor: const Color(0xfff8fafc),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xffcbd5e1)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xff166534), width: 2),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xfff8fafc),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Form(
+              key: formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(LucideIcons.store, size: 44, color: Color(0xff15803d)),
+                  const SizedBox(height: 14),
+                  Text(
+                    T.t('Set up your dairy'),
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xff0f172a),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    T.t('Add your dairy name and mobile number to get started.'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 24),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xffe2e8f0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: firstName,
+                                textInputAction: TextInputAction.next,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: _field('First name', LucideIcons.user),
+                                validator: _required,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: lastName,
+                                textInputAction: TextInputAction.next,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: _field('Last name', LucideIcons.user),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: dairyName,
+                          textInputAction: TextInputAction.next,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: _field('Dairy name', LucideIcons.store),
+                          validator: _required,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: phone,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => busy ? null : save(),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          decoration: _field('Mobile number', LucideIcons.phone,
+                              hint: '9876543210', prefix: '+91 '),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return T.t('Required');
+                            if (v.trim().length != 10) {
+                              return T.t('Enter a valid 10-digit mobile number');
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: busy ? null : save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xff166534),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: busy
+                              ? DairyMilkLoader.mini(color: Colors.white, size: 22)
+                              : Text(
+                                  T.t('Continue'),
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class VerifyEmailPage extends StatefulWidget {
   const VerifyEmailPage({
     super.key,
@@ -1124,14 +1318,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     setState(() => busy = true);
     try {
       await widget.api.verifyEmail(widget.email, code.text.trim());
-      final dashCtrl = Get.isRegistered<DashboardController>()
-          ? Get.find<DashboardController>()
-          : Get.put(DashboardController(widget.api));
-      await dashCtrl.load().timeout(
-        const Duration(seconds: 8),
-        onTimeout: () => null,
-      );
-      if (mounted) Get.offAll(() => Dashboard(api: widget.api));
+      if (mounted) await openDashboard(widget.api);
     } catch (error) {
       if (mounted) _showAuthMessage(context, error);
     } finally {
