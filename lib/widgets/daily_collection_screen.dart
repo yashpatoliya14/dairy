@@ -143,7 +143,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
           leading: IconButton(
             tooltip: T.t('Back'),
             icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => Get.back(),
+            onPressed: () => closePage(),
           ),
           title: AppHeaderTitle(icon: LucideIcons.clipboardCheck, child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -14,7 +14,7 @@ const _muted = Color(0xff64748b);
 const _line = Color(0xffe2e8f0);
 
 void _openPlans() =>
-    Get.to(() => PlansScreen(controller: Get.find<DashboardController>()));
+    openPage(() => PlansScreen(controller: Get.find<DashboardController>()));
 
 String _date(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -288,7 +288,7 @@ class PlanDetailsCard extends StatelessWidget {
                       label: T.t('Payment history'),
                       icon: LucideIcons.receipt,
                       expand: true,
-                      onPressed: () => Get.to(() => PaymentHistoryScreen(api: controller.api)),
+                      onPressed: () => openPage(() => PaymentHistoryScreen(api: controller.api)),
                     ),
                   ],
                 ),

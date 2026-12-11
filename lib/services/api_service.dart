@@ -12,6 +12,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/dairy_milk_loader.dart';
 
 class ApiService {
+  /// Bumped after every successful change on the server (customer, entry, payment, settings, message),
+  /// so every panel showing that data reloads by itself. [lastChangedPath] says what changed.
+  static final dataChanged = ValueNotifier<int>(0);
+  static String lastChangedPath = '';
+
+  /// Writes that change nothing the panels show.
+  static final _readOnlyWrites = RegExp(r'^/(auth/|api/plan-quote|api/create-order|api/create-topup-order)');
+
   ApiService({String? baseUrl, http.Client? client})
     : _client = client ?? http.Client(),
       baseUrl = _normalizeBaseUrl(
@@ -134,12 +142,33 @@ class ApiService {
     );
   }
 
-  /// Signs in, or creates the account the first time, with a Google ID token.
+  /// Signs in with a Google ID token. A new email gets needsSetup + setupToken and no session yet.
   Future<Map<String, dynamic>> googleLogin(String idToken) {
     return _authenticate(
       '/auth/google',
       {'idToken': idToken},
       loaderMessage: 'Logging in...',
+    );
+  }
+
+  /// Creates the Google account from its setup page, then signs in.
+  Future<Map<String, dynamic>> completeGoogleSignup({
+    required String setupToken,
+    required String firstName,
+    required String lastName,
+    required String dairyName,
+    required String phoneNumber,
+  }) {
+    return _authenticate(
+      '/auth/google/complete',
+      {
+        'setupToken': setupToken,
+        'firstName': firstName,
+        'lastName': lastName,
+        'dairyName': dairyName,
+        'phoneNumber': phoneNumber,
+      },
+      loaderMessage: 'Creating dairy account...',
     );
   }
 
@@ -1042,6 +1071,10 @@ class ApiService {
         response.statusCode,
         _message(response.statusCode, response.body),
       );
+    }
+    if (method != 'GET' && !_readOnlyWrites.hasMatch(path)) {
+      lastChangedPath = path;
+      dataChanged.value++;
     }
     if (method != 'GET') {
       final changed = RegExp(r'^/customers/([^/?]+)').firstMatch(path)?.group(1);

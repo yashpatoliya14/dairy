@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
@@ -267,7 +266,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
       _pendingTopup = null;
       if (mounted) setState(() {});
     } else if (mounted) {
-      Get.back();
+      closePage();
     }
   }
 
@@ -461,6 +460,10 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
     // Unused value of the current plan, already taken off what is paid now.
     final credit = (q?['credit'] as num?) ?? 0;
     final payNow = q?['payNow'] ?? q?['periodPrice'];
+    // Same plan as now: a renewal at full price, added after the current period ends.
+    final renewFrom = q?['renewal'] == true
+        ? DateTime.tryParse('${q?['startsAt']}')?.toLocal()
+        : null;
     final loading = q == null && error == null;
     return Container(
       decoration: const BoxDecoration(
@@ -481,6 +484,14 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
                   child: Text(error,
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.red.shade700, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                )
+              else if (renewFrom != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                      '${T.t('Renewal: starts after your current plan, on')} ${renewFrom.day.toString().padLeft(2, '0')}/${renewFrom.month.toString().padLeft(2, '0')}/${renewFrom.year}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xff166534), fontSize: 12.5, fontWeight: FontWeight.w600)),
                 )
               else if (credit > 0)
                 Padding(

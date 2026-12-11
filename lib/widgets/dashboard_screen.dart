@@ -10,6 +10,7 @@ import 'daily_collection_screen.dart';
 import 'app_date_picker.dart';
 import 'dairy_milk_loader.dart';
 import 'support_bottom_sheet.dart';
+import '../ui/app_nav.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -120,9 +121,13 @@ class DashboardScreen extends StatelessWidget {
         ),
         body: RefreshIndicator(
           onRefresh: controller.load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+          // Fits the screen: no stretch or bounce, so it stays still; it scrolls only when taller
+          // than the screen (small phones). Pulling down still refreshes.
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
               // Date Navigator Bar
               Container(
@@ -254,7 +259,7 @@ class DashboardScreen extends StatelessWidget {
                   Expanded(
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => Get.to(
+                      onTap: () => openPage(
                         () => DailyCollectionScreen(
                           api: api,
                           controller: controller,
@@ -299,7 +304,7 @@ class DashboardScreen extends StatelessWidget {
               // Progress Bar Card (Clickable to Collection Page)
               InkWell(
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => Get.to(
+                onTap: () => openPage(
                   () => DailyCollectionScreen(
                     api: api,
                     controller: controller,
@@ -479,8 +484,9 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
             ],
+          ),
           ),
         ),
       );
@@ -523,11 +529,20 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 child: Icon(icon, size: 18, color: iconColor),
               ),
+              // A clear "View ›" pill so the card reads as a button (the whole card opens it).
               if (showTapArrow)
-                Icon(
-                  LucideIcons.arrowUpRight,
-                  size: 16,
-                  color: Colors.grey.shade400,
+                Container(
+                  padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xffe8f5ee),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xffb7dfc7)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(T.t('View'),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xff1b4d36))),
+                    const Icon(LucideIcons.chevronRight, size: 15, color: Color(0xff1b4d36)),
+                  ]),
                 ),
             ],
           ),

@@ -51,6 +51,7 @@ class BulkCustomerDraft {
     required this.litersCtrl,
     required this.priceCtrl,
     this.imagePath,
+    this.needsReview = false,
   });
 
   String uniqueNumber;
@@ -59,6 +60,9 @@ class BulkCustomerDraft {
   final TextEditingController litersCtrl;
   final TextEditingController priceCtrl;
   final String? imagePath;
+
+  /// The scan was unsure about this card (unlabelled name or mobile, or a blurry photo).
+  final bool needsReview;
 
   void dispose() {
     nameCtrl.dispose();
@@ -235,7 +239,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
 
       if (res['success'] == false) {
         final msg = res['message']?.toString().trim().isNotEmpty == true
-            ? res['message'].toString()
+            ? T.t(res['message'].toString())
             : T.t('No customer records could be identified in the card image(s).');
         if (mounted) {
           Get.snackbar(
@@ -284,6 +288,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
             phoneCtrl: TextEditingController(text: validPhone),
             litersCtrl: TextEditingController(text: _formatDecimal(litersVal)),
             priceCtrl: TextEditingController(text: _formatDecimal(priceVal)),
+            needsReview: c['needsReview'] == true,
           ),
         );
         addedCount++;
@@ -308,9 +313,13 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
 
       if (mounted) {
         setState(() {});
-        final successMsg = rejectedCount > 0
+        final reviewCount = _drafts.where((d) => d.needsReview).length;
+        var successMsg = rejectedCount > 0
             ? '${T.t("Extracted Customers")}: $addedCount ($rejectedCount ${T.t("invalid/empty cards skipped")})'
             : '${T.t("Extracted Customers")}: $addedCount. ${T.t("Please review before adding.")}';
+        if (reviewCount > 0) {
+          successMsg += '\n$reviewCount ${T.t("marked Check: the card was not clear, check them before adding.")}';
+        }
         Get.snackbar(
           T.t('Card Analysis Complete'),
           successMsg,
@@ -731,9 +740,43 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
+                                  if (draft.needsReview) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xfffef3c7),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            LucideIcons.triangleAlert,
+                                            size: 12,
+                                            color: Color(0xffb45309),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            T.t('Check'),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                              color: Color(0xffb45309),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
                                   Expanded(
                                     child: Text(
-                                      '${T.t("Customer")} ${draft.uniqueNumber}',
+                                      draft.needsReview
+                                          ? T.t('Card was not clear: check these details')
+                                          : '${T.t("Customer")} ${draft.uniqueNumber}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Colors.grey.shade600,

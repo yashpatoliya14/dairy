@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../controllers/dashboard_controller.dart';
 import '../services/api_service.dart';
@@ -14,6 +13,7 @@ import '../services/milk_card_share.dart';
 import '../services/whatsapp_fail_reason.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
+import '../services/whatsapp_app.dart';
 
 enum BillType { daily, weekly, biweekly, monthly }
 
@@ -530,18 +530,10 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   Future<void> _openWhatsApp() async {
     final f = _figures;
     if (_blockReason(f) != null) return;
-    final text = Uri.encodeComponent(_message(f));
-    final native = Uri.parse('whatsapp://send?phone=$_phone&text=$text');
     try {
-      if (!await launchUrl(native, mode: LaunchMode.externalApplication)) {
-        await launchUrl(Uri.parse('https://wa.me/$_phone?text=$text'), mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {
-      try {
-        await launchUrl(Uri.parse('https://wa.me/$_phone?text=$text'), mode: LaunchMode.externalApplication);
-      } catch (e) {
-        if (mounted) setState(() => _error = '${T.t('Could not open WhatsApp')}: $e');
-      }
+      await openWhatsAppChat(context, _phone, _message(f));
+    } catch (e) {
+      if (mounted) setState(() => _error = '${T.t('Could not open WhatsApp')}: $e');
     }
   }
 
@@ -607,7 +599,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
           Flexible(
             child: ListView(
               shrinkWrap: true,
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + MediaQuery.of(context).padding.bottom),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               children: _loading
                   ? [
                       const SizedBox(height: 40),
@@ -619,6 +611,16 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
                       : _body(),
             ),
           ),
+          // Send buttons stay in view under the scrolling bill, so nobody scrolls to send.
+          if (!_loading && _loadError == null)
+            Container(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + MediaQuery.of(context).padding.bottom),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, -3))],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: _actions()),
+            ),
         ],
       ),
     );
@@ -670,8 +672,6 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   List<Widget> _body() {
     final f = _figures;
     final block = _blockReason(f);
-    final busy = _sending || _sendingPdf;
-    final canPdf = _apiAllowed && _type == BillType.monthly;
     return [
       if (_types.length > 1) ...[_typePicker(), const SizedBox(height: 14)],
       if (_success != null) _banner(_success!),
@@ -682,7 +682,15 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
       _detailsCard(f),
       const SizedBox(height: 14),
       _preview(f),
-      const SizedBox(height: 18),
+    ];
+  }
+
+  /// Send on WhatsApp / Open in WhatsApp / Send PDF.
+  List<Widget> _actions() {
+    final block = _blockReason(_figures);
+    final busy = _sending || _sendingPdf;
+    final canPdf = _apiAllowed && _type == BillType.monthly;
+    return [
       if (_apiAllowed) ...[
         _primaryButton(
           icon: LucideIcons.send,

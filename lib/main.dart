@@ -15,6 +15,7 @@ import 'controllers/app_controller.dart';
 import 'controllers/dashboard_controller.dart';
 import 'services/app_language.dart';
 import 'services/customer_search.dart';
+import 'services/whatsapp_app.dart';
 import 'services/app_update_service.dart';
 import 'services/api_service.dart';
 import 'services/resume_refresh.dart';
@@ -473,7 +474,7 @@ class _AuthPageState extends State<AuthPage> {
         await widget.api.saveLastAccountEmail(targetEmail);
         if (!mounted) return;
         setState(() => busy = false);
-        await Get.to(
+        await openPage(
           () => VerifyEmailPage(api: widget.api, email: targetEmail),
         );
         return;
@@ -488,7 +489,7 @@ class _AuthPageState extends State<AuthPage> {
           errStr.contains('Email not verified')) {
         final targetEmail = email.text.trim();
         if (targetEmail.isNotEmpty) {
-          Get.to(() => VerifyEmailPage(api: widget.api, email: targetEmail));
+          openPage(() => VerifyEmailPage(api: widget.api, email: targetEmail));
           return;
         }
       }
@@ -521,13 +522,19 @@ class _AuthPageState extends State<AuthPage> {
       );
       if (res['needsSetup'] == true) {
         final user = (res['user'] as Map?) ?? const {};
-        Get.offAll(
-          () => GoogleSetupPage(
-            api: widget.api,
-            firstName: '${user['firstName'] ?? ''}',
-            lastName: '${user['lastName'] ?? ''}',
-          ),
+        final setupToken = res['setupToken'] as String?;
+        final page = GoogleSetupPage(
+          api: widget.api,
+          setupToken: setupToken,
+          firstName: '${user['firstName'] ?? ''}',
+          lastName: '${user['lastName'] ?? ''}',
         );
+        // New account: nothing is saved yet, so back returns here. An older half-made one is signed in.
+        if (setupToken != null) {
+          openPage(() => page);
+        } else {
+          Get.offAll(() => page);
+        }
       } else {
         await _openDashboard();
       }
@@ -1064,7 +1071,7 @@ class _AuthPageState extends State<AuthPage> {
                                 ),
                                 onPressed: busy
                                     ? null
-                                    : () => Get.to(
+                                    : () => openPage(
                                         () => ForgotPasswordPage(
                                           api: widget.api,
                                           initialEmail: email.text.trim(),
@@ -1236,14 +1243,17 @@ Future<void> openDashboard(ApiService api) async {
 }
 
 /// After Google sign-in: name (prefilled from Google), dairy name and mobile, until the account has a mobile.
+/// With [setupToken] (a new Google email) the account is created only when this page is submitted.
 class GoogleSetupPage extends StatefulWidget {
   const GoogleSetupPage({
     super.key,
     required this.api,
+    this.setupToken,
     this.firstName = '',
     this.lastName = '',
   });
   final ApiService api;
+  final String? setupToken;
   final String firstName, lastName;
 
   @override
@@ -1271,13 +1281,25 @@ class _GoogleSetupPageState extends State<GoogleSetupPage> {
     if (!formKey.currentState!.validate()) return;
     setState(() => busy = true);
     try {
-      await widget.api.updateProfile(
-        firstName: firstName.text.trim(),
-        lastName: lastName.text.trim(),
-        dairyName: dairyName.text.trim(),
-        phoneNumber: phone.text.trim(),
-      );
-      await openDashboard(widget.api);
+      final token = widget.setupToken;
+      if (token != null) {
+        await widget.api.completeGoogleSignup(
+          setupToken: token,
+          firstName: firstName.text.trim(),
+          lastName: lastName.text.trim(),
+          dairyName: dairyName.text.trim(),
+          phoneNumber: phone.text.trim(),
+        );
+        Get.offAll(() => MilkDefaultsSetupPage(api: widget.api));
+      } else {
+        await widget.api.updateProfile(
+          firstName: firstName.text.trim(),
+          lastName: lastName.text.trim(),
+          dairyName: dairyName.text.trim(),
+          phoneNumber: phone.text.trim(),
+        );
+        await openDashboard(widget.api);
+      }
     } catch (error) {
       if (mounted) _showAuthMessage(context, error);
     } finally {
@@ -1460,6 +1482,168 @@ class _GoogleSetupPageState extends State<GoogleSetupPage> {
   );
 }
 
+/// First screen of a new account: default liters per customer and price of 1 liter, saved to Settings.
+class MilkDefaultsSetupPage extends StatefulWidget {
+  const MilkDefaultsSetupPage({super.key, required this.api});
+  final ApiService api;
+
+  @override
+  State<MilkDefaultsSetupPage> createState() => _MilkDefaultsSetupPageState();
+}
+
+class _MilkDefaultsSetupPageState extends State<MilkDefaultsSetupPage> {
+  final formKey = GlobalKey<FormState>();
+  final liters = TextEditingController();
+  final price = TextEditingController();
+  bool busy = false;
+
+  @override
+  void dispose() {
+    liters.dispose();
+    price.dispose();
+    super.dispose();
+  }
+
+  static String? _positive(String? v) {
+    final n = double.tryParse((v ?? '').trim());
+    if (n == null) return T.t('Required');
+    if (n <= 0) return T.t('Enter a number above 0');
+    return null;
+  }
+
+  Future<void> save() async {
+    if (!formKey.currentState!.validate()) return;
+    setState(() => busy = true);
+    try {
+      await widget.api.updateSettings(
+        defaultLiters: double.parse(liters.text.trim()),
+        defaultPrice: double.parse(price.text.trim()),
+      );
+      await openDashboard(widget.api);
+    } catch (error) {
+      if (mounted) _showAuthMessage(context, error);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    InputDecoration field(String label, IconData icon, String suffix) =>
+        InputDecoration(
+          labelText: T.t(label),
+          prefixIcon: Icon(icon, size: 18),
+          suffixText: suffix,
+          filled: true,
+          fillColor: const Color(0xfff8fafc),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        );
+    final number = [
+      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+    ];
+    return Scaffold(
+      backgroundColor: const Color(0xfff8fafc),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(
+                      LucideIcons.milk,
+                      size: 44,
+                      color: Color(0xff15803d),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      T.t('Milk defaults'),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xff0f172a),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      T.t(
+                        'Enter your default milk per customer (liters) and price for 1 liter. New customers get these values.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: liters,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.next,
+                      inputFormatters: number,
+                      decoration: field(
+                        'Default milk per customer',
+                        LucideIcons.milk,
+                        'L',
+                      ),
+                      validator: _positive,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      inputFormatters: number,
+                      onFieldSubmitted: (_) => busy ? null : save(),
+                      decoration: field(
+                        'Price for 1 liter',
+                        LucideIcons.indianRupee,
+                        '₹',
+                      ),
+                      validator: _positive,
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: busy ? null : save,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xff166534),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: busy
+                          ? DairyMilkLoader.mini(color: Colors.white, size: 22)
+                          : Text(
+                              T.t('Continue'),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class VerifyEmailPage extends StatefulWidget {
   const VerifyEmailPage({super.key, required this.api, required this.email});
   final ApiService api;
@@ -1506,7 +1690,8 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     setState(() => busy = true);
     try {
       await widget.api.verifyEmail(widget.email, code.text.trim());
-      if (mounted) await openDashboard(widget.api);
+      // A just-verified email is a new account: ask its milk defaults first.
+      if (mounted) Get.offAll(() => MilkDefaultsSetupPage(api: widget.api));
     } catch (error) {
       if (mounted) _showAuthMessage(context, error);
     } finally {
@@ -1581,7 +1766,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     try {
       await widget.api.requestPasswordReset(targetEmail);
       if (!mounted) return;
-      await Get.to(
+      await openPage(
         () => ResetPasswordPage(api: widget.api, email: targetEmail),
       );
     } catch (error) {
@@ -1934,7 +2119,7 @@ const _navTabIcons = [
   LucideIcons.messageCircle,
   LucideIcons.settings,
 ];
-const _navTabLabels = ['Dashboard', 'Customers', 'Messages', 'Settings'];
+const _navTabLabels = ['Home', 'Customers', 'Messages', 'Settings'];
 
 /// Round mic in the middle of the bottom bar: opens voice milk entry.
 class _VoiceNavButton extends StatelessWidget {
@@ -2002,7 +2187,26 @@ class _DashboardState extends State<Dashboard> {
   @override
   void dispose() {
     ResumeRefresh.ticks.removeListener(_onAppResumed);
+    ApiService.dataChanged.removeListener(_onDataChanged);
+    _dataChangedDebounce?.cancel();
     super.dispose();
+  }
+
+  Timer? _dataChangedDebounce;
+
+  /// Something was added, edited, deleted or paid: reload every panel quietly (several saves in a row reload once).
+  void _onDataChanged() {
+    _dataChangedDebounce?.cancel();
+    _dataChangedDebounce = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      final path = ApiService.lastChangedPath;
+      controller.loadCustomers();
+      controller.loadTodaySummary();
+      if (path.startsWith('/settings') || path.startsWith('/api/')) {
+        controller.loadSettings();
+      }
+      _messagesKey.currentState?.reload();
+    });
   }
 
   late final DashboardController controller;
@@ -2016,6 +2220,7 @@ class _DashboardState extends State<Dashboard> {
         ? Get.find<DashboardController>()
         : Get.put(DashboardController(widget.api));
     ResumeRefresh.ticks.addListener(_onAppResumed);
+    ApiService.dataChanged.addListener(_onDataChanged);
 
     if (Get.isRegistered<AppController>()) {
       final appCtrl = Get.find<AppController>();
@@ -2048,7 +2253,7 @@ class _DashboardState extends State<Dashboard> {
   ) async {
     // Fire background settings load without blocking UI navigation
     controller.loadSettings().catchError((_) {});
-    final added = await Get.to<bool>(
+    final added = await openPage<bool>(
       () => CreateCustomerPage(
         api: widget.api,
         defaultLiters: controller.defaultLiters.value,
@@ -2112,7 +2317,7 @@ class _DashboardState extends State<Dashboard> {
                   setState(() => _currentTab = tabIndex);
                 },
                 onOpenAddCustomer: () => _openAddCustomer(context, controller),
-                onOpenBulkAdd: () => Get.to(
+                onOpenBulkAdd: () => openPage(
                   () => BulkAddCustomersScreen(
                     api: widget.api,
                     initialDefaultLiters: controller.defaultLiters.value,
@@ -2229,7 +2434,37 @@ class _DashboardState extends State<Dashboard> {
               ],
             ),
           ),
-          actions: const [],
+          // In the header, not floating over the list, and never disabled by a background refresh.
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.icon(
+                onPressed: () => _openAddCustomer(context, controller),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xff1b4d36),
+                  minimumSize: const Size(48, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(LucideIcons.userPlus, size: 18),
+                // Small phones: the short label keeps the screen title readable.
+                label: Text(
+                  T.t(
+                    MediaQuery.sizeOf(context).width < 360
+                        ? 'Add'
+                        : 'Add customer',
+                  ),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         body: RefreshIndicator(
           onRefresh: controller.load,
@@ -2316,40 +2551,6 @@ class _DashboardState extends State<Dashboard> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          tooltip: T.t('Add customer'),
-          onPressed: controller.loading.value
-              ? null
-              : () => _openAddCustomer(context, controller),
-          backgroundColor: const Color(0xff1b4d36),
-          foregroundColor: Colors.white,
-          elevation: 3,
-          highlightElevation: 6,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: const BoxDecoration(
-              color: Color(0xff2d7a55),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              LucideIcons.userPlus,
-              size: 18,
-              color: Colors.white,
-            ),
-          ),
-          label: Text(
-            T.t('Add customer'),
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
       );
     });
   }
@@ -2427,14 +2628,14 @@ class _CustomerTile extends StatelessWidget {
   }
 
   Future<void> _edit(BuildContext context) async {
-    final updated = await Get.to<bool>(
+    final updated = await openPage<bool>(
       () => EditCustomerPage(api: api, customer: customer),
     );
     if (updated == true) await onChanged();
   }
 
   Future<void> _openBillAndEntries() async {
-    final updated = await Get.to<bool>(
+    final updated = await openPage<bool>(
       () => MonthlyEntriesScreen(api: api, customer: customer),
     );
     if (updated == true) await onChanged();
@@ -2488,7 +2689,7 @@ class _CustomerTile extends StatelessWidget {
   }
 
   Future<void> _openDetails() async {
-    final updated = await Get.to<bool>(
+    final updated = await openPage<bool>(
       () => CustomerDetailsPage(api: api, customer: customer),
     );
     if (updated == true) await onChanged();
@@ -2617,7 +2818,8 @@ class _CustomerTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: _openDetails,
+          // Distributors are in a hurry: anywhere on the row records today's milk. Details has its own button.
+          onTap: () => _addMilk(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Column(
@@ -2838,48 +3040,81 @@ class _CustomerTile extends StatelessWidget {
 
                 const SizedBox(height: 8),
 
-                // Bottom Row: Balance status on left, Entry button on right
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                // Bottom Row: Balance status on left, buttons on right (on their own line when narrow)
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     buildBalanceTag(),
-                    // Save Milk Entry Button
-                    Tooltip(
-                      message: T.t('Save entry'),
-                      child: Material(
-                        color: const Color(0xff2d7a55),
-                        borderRadius: BorderRadius.circular(8),
-                        child: InkWell(
-                          onTap: () => _addMilk(context),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Small phones: icon only (with its name as tooltip), so the Entry button keeps its room.
+                        if (MediaQuery.sizeOf(context).width < 360)
+                          IconButton.outlined(
+                            onPressed: _openDetails,
+                            tooltip: T.t('Details'),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  LucideIcons.circlePlus,
-                                  size: 13,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  T.t('Entry'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
+                            style: IconButton.styleFrom(
+                              foregroundColor: const Color(0xff1b4d36),
+                              side: const BorderSide(color: Color(0xffcbd5e1)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(LucideIcons.user, size: 18),
+                          )
+                        else
+                          OutlinedButton.icon(
+                            onPressed: _openDetails,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              foregroundColor: const Color(0xff1b4d36),
+                              side: const BorderSide(color: Color(0xffcbd5e1)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(LucideIcons.user, size: 16),
+                            label: Text(
+                              T.t('Details'),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        // Save Milk Entry Button (48 dp tall)
+                        FilledButton.icon(
+                          onPressed: () => _addMilk(context),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(96, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            backgroundColor: const Color(0xff2d7a55),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(LucideIcons.circlePlus, size: 18),
+                          label: Text(
+                            T.t('Entry'),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -2967,11 +3202,11 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
   }
 
   Future<void> _editCustomer() async {
-    final updated = await Get.to<bool>(
+    final updated = await openPage<bool>(
       () => EditCustomerPage(api: widget.api, customer: _customer),
     );
     if (updated == true && mounted) {
-      Get.back(result: true);
+      closePage(true);
     }
   }
 
@@ -3000,7 +3235,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
     if (confirm == true) {
       try {
         await widget.api.deleteCustomer(customerId);
-        Get.back(result: true);
+        closePage(true);
         Get.snackbar(
           T.t('Customer Deleted'),
           '$name ($number) ${T.t('has been removed')}',
@@ -3387,7 +3622,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
                     size: 13,
                     color: Color(0xff166534),
                   ),
-                  onTap: () => Get.to(
+                  onTap: () => openPage(
                     () => MonthlyEntriesScreen(
                       api: widget.api,
                       customer: _customer,
@@ -3800,7 +4035,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle:
                       '${_formatNumber(currentLiters)} L • ₹${_formatNumber(currentPrice)} / L',
                   onTap: () async {
-                    await Get.to<bool>(
+                    await openPage<bool>(
                       () => DefaultMilkPricePage(
                         api: widget.api,
                         defaultLiters: currentLiters,
@@ -3960,7 +4195,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconBg: const Color(0xffede9fe),
                 iconColor: const Color(0xff7c3aed),
                 title: T.t('View profile'),
-                onTap: () => Get.to(() => ProfilePage(api: widget.api)),
+                onTap: () => openPage(() => ProfilePage(api: widget.api)),
               ),
               const Divider(
                 height: 1,
@@ -3973,7 +4208,40 @@ class _SettingsPageState extends State<SettingsPage> {
                 iconBg: const Color(0xfffef3c7),
                 iconColor: const Color(0xffd97706),
                 title: T.t('Change password'),
-                onTap: () => Get.to(() => ChangePasswordPage(api: widget.api)),
+                onTap: () =>
+                    openPage(() => ChangePasswordPage(api: widget.api)),
+              ),
+              const Divider(
+                height: 1,
+                indent: 54,
+                endIndent: 14,
+                color: Color(0xfff1f5f9),
+              ),
+              _SettingsListTile(
+                icon: LucideIcons.messageCircle,
+                iconBg: const Color(0xffdcfce7),
+                iconColor: const Color(0xff16a34a),
+                title: T.t('WhatsApp app'),
+                subtitle: T.t(
+                  'WhatsApp or WhatsApp Business, for Open in WhatsApp',
+                ),
+                onTap: () async {
+                  final apps = await installedWhatsApps();
+                  if (!context.mounted) return;
+                  if (apps.length < 2) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          apps.isEmpty
+                              ? T.t('WhatsApp is not installed on this phone.')
+                              : '${T.t('Only this app is installed')}: ${whatsAppNames[apps.first]}',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+                  await chooseWhatsApp(context, apps);
+                },
               ),
             ],
           ),
@@ -4243,7 +4511,7 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
         dashCtrl.defaultPrice.value = updatedPrice;
         dashCtrl.loadSettings().catchError((_) {});
       }
-      if (mounted) Get.back(result: true);
+      if (mounted) closePage(true);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -5039,7 +5307,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     title: T.t('Change password'),
                     subtitle: T.t('Update your login credentials'),
                     onTap: () =>
-                        Get.to(() => ChangePasswordPage(api: widget.api)),
+                        openPage(() => ChangePasswordPage(api: widget.api)),
                   ),
                   const Divider(
                     height: 1,
@@ -5179,7 +5447,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(T.t('Password changed successfully'))),
       );
-      Get.back();
+      closePage();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -5485,13 +5753,15 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
           phoneValue,
           selectedCountryCode,
         );
+      } else if (isEdit) {
+        values['phoneNumber'] = ''; // cleared: the customer has no mobile now
       }
       if (isEdit) {
         await widget.api.updateCustomer('${widget.customer!['id']}', values);
       } else {
         await widget.api.createCustomer(values);
       }
-      if (mounted) Get.back(result: true);
+      if (mounted) closePage(true);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -5675,7 +5945,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
                     : '+91 98765 43210',
                 helperText:
                     selectedCountryCode == '+91' || selectedCountryCode.isEmpty
-                    ? T.t('10-digit mobile number')
+                    ? T.t('10-digit mobile number (optional)')
                     : T.t(
                         '10-digit number or country-wise format (e.g. +91 98765 43210)',
                       ),
@@ -5747,10 +6017,11 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
                   ),
                 ),
               ),
+              // Optional: some customers have no mobile; their bill is shown in person.
               validator: (val) => _validateCustomerPhone(
                 val,
                 selectedCountryCode,
-                required: !isEdit,
+                required: false,
               ),
             ),
           ]),

@@ -174,7 +174,7 @@ void main() {
     await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
     await _settle(tester);
 
-    for (final tab in ['Customers', 'Messages', 'Settings', 'Dashboard']) {
+    for (final tab in ['Customers', 'Messages', 'Settings', 'Home']) {
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
       await _settle(tester);
     }

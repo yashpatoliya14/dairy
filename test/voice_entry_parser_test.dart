@@ -75,4 +75,15 @@ void main() {
     expect(id(e), 'c1');
     expect(e.liters, isNull);
   });
+
+  test('a spoken number alone finds that customer number, like the search box', () {
+    expect(id(parseVoiceEntry('12', customers)), 'c4');
+    expect(parseVoiceEntry('12', customers).liters, isNull);
+    final withLiters = parseVoiceEntry('12 2 liter', customers);
+    expect(id(withLiters), 'c4');
+    expect(withLiters.liters, 2);
+    expect(parseVoiceEntry('૧૨', customers).matches.map((c) => c['id']), ['c4']);
+    // With a name, the number stays liters.
+    expect(parseVoiceEntry('Ramesh 2', customers).liters, 2);
+  });
 }

@@ -37,6 +37,10 @@ class _StubApi extends ApiService {
 void main() {
   testWidgets('WhatsApp message sheet shows phone and template, no edit form',
       (tester) async {
+    // A phone-height screen: the send buttons now sit in a fixed bar under the bill.
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SendWhatsAppBillSheet(

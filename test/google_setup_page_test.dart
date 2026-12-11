@@ -36,4 +36,28 @@ void main() {
     expect(find.text('Enter a valid 10-digit mobile number'), findsOneWidget);
     expect(sent, isEmpty);
   });
+
+  testWidgets('a new Google account is created only when the setup page is submitted', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    final sent = <http.Request>[];
+    final api = ApiService(
+      baseUrl: 'https://example.test',
+      client: MockClient((req) async {
+        sent.add(req);
+        return http.Response('{}', 200);
+      }),
+    );
+    await tester.pumpWidget(GetMaterialApp(
+      home: GoogleSetupPage(api: api, setupToken: 'setup-token', firstName: 'Ramesh'),
+    ));
+    await tester.pump();
+    expect(sent, isEmpty); // opening the page saves nothing
+    await tester.enterText(find.byType(TextFormField).at(2), 'Shree Dairy');
+    await tester.enterText(find.byType(TextFormField).last, '9876543210');
+    await tester.tap(find.text('Continue'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(sent.single.url.path, '/auth/google/complete');
+    expect(sent.single.body, contains('setup-token'));
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

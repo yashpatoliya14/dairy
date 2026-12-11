@@ -46,12 +46,12 @@ Future<void> sendPdfFile(Uint8List pdf, String fileName, {required String phone,
       icon: Icons.picture_as_pdf_outlined,
       title: T.t('PDF ready'),
       actions: [
-        AppButton.outline(label: T.t('Cancel'), size: AppButtonSize.medium, onPressed: Get.back),
+        AppButton.outline(label: T.t('Cancel'), size: AppButtonSize.medium, onPressed: () => closePage()),
         AppButton(
           label: T.t('Send PDF'),
           size: AppButtonSize.medium,
           onPressed: () {
-            Get.back();
+            closePage();
             _share(data).then((_) {}, onError: (_) {}); // runs inside this tap; a cancel is fine
           },
         ),

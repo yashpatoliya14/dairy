@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'app_date_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/ui.dart';
 import '../controllers/dashboard_controller.dart';
@@ -17,6 +16,7 @@ import 'paged_list_view.dart';
 import 'dairy_milk_loader.dart';
 import 'plan_widgets.dart';
 import 'send_whatsapp_bill_sheet.dart';
+import '../services/whatsapp_app.dart';
 
 class WhatsAppMessagingScreen extends StatefulWidget {
   const WhatsAppMessagingScreen({
@@ -283,15 +283,8 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
   Future<void> _launchDirectWhatsApp(String cleanPhone, String message) async {
     if (blockIfNoDailyPlan(context)) return;
-    final encoded = Uri.encodeComponent(message);
-    final nativeUri = Uri.parse('whatsapp://send?phone=$cleanPhone&text=$encoded');
-    final webUri = Uri.parse('https://wa.me/$cleanPhone?text=$encoded');
     try {
-      if (await canLaunchUrl(nativeUri)) {
-        await launchUrl(nativeUri, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(webUri, mode: LaunchMode.externalApplication);
-      }
+      await openWhatsAppChat(context, cleanPhone, message);
     } catch (_) {}
   }
 
@@ -1279,8 +1272,8 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 ),
               ),
 
-            // Selection bar: select all + send
-            if (_selectionMode)
+            // Selection bar: select all + send, always on top of the list so everyone is one tap away.
+            if (visibleIds.isNotEmpty)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
@@ -1296,21 +1289,24 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                       activeColor: const Color(0xff2d7a55),
                       onChanged: (v) => setState(() {
                         if (v == true) {
+                          _selectionMode = true;
                           _selectedCustomerIds.addAll(visibleIds);
                         } else {
                           _selectedCustomerIds.clear();
                         }
                       }),
                     ),
-                    Text(
-                      T.t('Select all'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                        color: Color(0xff14532d),
+                    Expanded(
+                      child: Text(
+                        T.t('Select all'),
+                        maxLines: 2,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: Color(0xff14532d),
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     FilledButton.icon(
                       onPressed: selectedItems.isEmpty || _bulkSending
                           ? null

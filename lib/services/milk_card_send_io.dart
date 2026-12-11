@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'whatsapp_app.dart';
 
 const _channel = MethodChannel('dairy/share');
 
@@ -17,5 +20,6 @@ Future<void> sendPdfFile(Uint8List pdf, String fileName, {required String phone,
     'path': file.path,
     'phone': digits.length == 10 ? '91$digits' : digits,
     'text': text,
+    'package': await whatsAppPackage(Get.context), // WhatsApp or WhatsApp Business, as chosen
   });
 }

@@ -1,6 +1,6 @@
 // Turns a spoken milk entry ("રમેશભાઈ નું 1 લિટર એડ કરો", "रमेश का डेढ़ लीटर", "Ramesh nu 1 liter add karo")
 // into a customer, liters and add / replace. Works across English, Gujarati and Hindi script.
-import 'customer_search.dart' show normalizeDigits;
+import 'customer_search.dart' show matchesCustomerSearch, normalizeDigits;
 
 /// What a voice command asked for.
 class VoiceEntry {
@@ -29,6 +29,9 @@ class VoiceEntry {
 
   /// The name part of the command, as heard.
   final String spokenName;
+
+  /// Every customer to choose from, best first: the clear match alone, else the close matches.
+  List<Map<String, dynamic>> get matches => customer != null ? [customer!] : candidates;
 }
 
 // ── Gujarati / Hindi to a rough Latin spelling ──────────────────────────────────────────────
@@ -239,6 +242,20 @@ VoiceEntry parseVoiceEntry(String transcript, List<Map<String, dynamic>> custome
       }
     }
   }
+  // A lone number with no name ("10", "10 2 liter") is a customer number, like the search box.
+  final hasName = [
+    for (var i = 0; i < tokens.length; i++)
+      if (!used[i] && !_filler.contains(keys[i]) && _numberOf(tokens[i]) == null && nameKey(tokens[i]).length >= 2) i
+  ].isNotEmpty;
+  if (spokenNumber == null && !hasName) {
+    for (var i = 0; i < tokens.length; i++) {
+      if (!used[i] && RegExp(r'^\d+$').hasMatch(tokens[i])) {
+        spokenNumber = tokens[i];
+        used[i] = true;
+        break;
+      }
+    }
+  }
   for (var i = 0; i < tokens.length && liters == null; i++) {
     if (used[i]) continue;
     final isFraction = _nativeNumbers.containsKey(tokens[i]) && _nativeNumbers[tokens[i]]! % 1 != 0 ||
@@ -258,11 +275,21 @@ VoiceEntry parseVoiceEntry(String transcript, List<Map<String, dynamic>> custome
   final spokenName = nameTokens.join(' ');
 
   if (spokenNumber != null) {
-    final byNumber = customers.where((c) =>
-        '${c['uniqueNumber'] ?? c['customerNumber'] ?? ''}'.trim() == spokenNumber).toList();
-    if (byNumber.length == 1) {
-      return VoiceEntry(transcript: transcript, customer: byNumber.first, liters: liters,
-          replace: replace, spokenName: spokenName);
+    // Same rule as the Customers search box: that customer number, then names holding the number.
+    final n = spokenNumber;
+    bool numbered(Map c) => matchesCustomerSearch({'uniqueNumber': c['uniqueNumber'] ?? c['customerNumber']}, n);
+    final found = [
+      ...customers.where(numbered),
+      ...customers.where((c) => !numbered(c) && matchesCustomerSearch(c, n)),
+    ];
+    if (found.isNotEmpty) {
+      return VoiceEntry(
+          transcript: transcript,
+          customer: found.length == 1 ? found.first : null,
+          candidates: found.length == 1 ? const [] : found.take(10).toList(),
+          liters: liters,
+          replace: replace,
+          spokenName: spokenName);
     }
   }
 
@@ -295,7 +322,7 @@ VoiceEntry parseVoiceEntry(String transcript, List<Map<String, dynamic>> custome
   return VoiceEntry(
     transcript: transcript,
     customer: clear ? scored.first.$1 : null,
-    candidates: clear ? const [] : scored.take(5).map((e) => e.$1).toList(),
+    candidates: clear ? const [] : scored.take(10).map((e) => e.$1).toList(),
     liters: liters,
     replace: replace,
     spokenName: spokenName,
