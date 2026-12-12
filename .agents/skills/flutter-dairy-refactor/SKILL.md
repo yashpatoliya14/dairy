@@ -31,7 +31,9 @@ lib/
   `features/<feature>/state/` as providers; widgets watch only what they show (`ref.watch(p.select(...))`).
 - Migrated: app session (`app/app_session.dart`), bottom bar order, dashboard
   (`features/dashboard/state/dashboard_notifier.dart`: immutable `DashboardState`, `dashboardProvider`).
-  Not yet: `features/entries/state/monthly_entries_controller.dart` and screen-local `.obs` fields;
+  Monthly entries (`features/entries/state/monthly_entries_notifier.dart`: `monthlyEntriesProvider`,
+  an autoDispose family per customer that loads itself; tests keep it alive with `appContainer.listen`
+  and await `notifier.ready`). Not yet: screen-local `.obs` fields (messages, auth, app update);
   do not add new GetX controllers or `.obs` fields.
 - Code outside widgets reads providers through `appContainer` (`app/providers.dart`); tests swap the
   API with `resetAppContainer(overrides: [apiProvider.overrideWithValue(fake)])` and wrap
