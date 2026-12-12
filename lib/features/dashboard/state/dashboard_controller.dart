@@ -4,7 +4,8 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:dairy/app/app_controller.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/saved_tick.dart';
 
@@ -97,12 +98,7 @@ class DashboardController extends GetxController {
     return '$y-$m-$day';
   }
 
-  bool get _isUpdatePending {
-    if (Get.isRegistered<AppController>()) {
-      return Get.find<AppController>().updateService.hasUpdate.value;
-    }
-    return false;
-  }
+  bool get _isUpdatePending => appContainer.read(appUpdateServiceProvider).hasUpdate.value;
 
   /// Completes once cached data is on screen, so startup needn't wait on the network.
   late final Future<void> hydrated;
@@ -233,14 +229,12 @@ class DashboardController extends GetxController {
     error.value = '';
 
     // Check for updates in background without stalling data loading
-    if (Get.isRegistered<AppController>()) {
-      final appCtrl = Get.find<AppController>();
-      unawaited(appCtrl.updateService.checkForUpdate(silent: true).then((updateInfo) {
-        if (updateInfo != null && updateInfo.isUpdateAvailable) {
-          appCtrl.updateService.navigateToUpdateScreen(updateInfo);
-        }
-      }));
-    }
+    final updateService = appContainer.read(appUpdateServiceProvider);
+    unawaited(updateService.checkForUpdate(silent: true).then((updateInfo) {
+      if (updateInfo != null && updateInfo.isUpdateAvailable) {
+        updateService.navigateToUpdateScreen(updateInfo);
+      }
+    }));
 
     if (_isUpdatePending) {
       loading.value = false;

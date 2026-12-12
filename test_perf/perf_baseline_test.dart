@@ -15,6 +15,8 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/test_theme.dart';
+import '../test/test_scope.dart';
+import 'package:dairy/app/providers.dart';
 
 const _count = 500;
 
@@ -118,6 +120,7 @@ void main() {
   final results = <String, double>{};
 
   setUp(() {
+    resetAppContainer();
     SharedPreferences.setMockInitialValues({});
     Get.reset();
     Get.put(AppLanguageController());
@@ -141,7 +144,7 @@ void main() {
     final api = _BigApi();
     Get.put(DashboardController(api));
     results['open app (dashboard)'] = await _median(1, () async {
-      await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+      await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
       await _frames(tester);
     });
 

@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 /// Renders the main screens on a small phone with large system text and fails on any overflow.
 class _FakeApi extends ApiService {
@@ -171,7 +172,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     Get.put(DashboardController(api));
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
 
     for (final tab in ['Customers', 'Messages', 'Settings', 'Home']) {
@@ -184,7 +185,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     Get.put(DashboardController(api));
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
     await _settle(tester);
@@ -206,7 +207,7 @@ void main() {
       platformCalls.add(call.method);
       return null;
     });
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     // The user's case: on the Customers tab.
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
@@ -231,7 +232,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     Get.put(DashboardController(api));
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api)));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));
     await _settle(tester);
@@ -251,7 +252,7 @@ void main() {
 
   testWidgets('monthly bill screen fits a 320dp phone at 1.3x text', (tester) async {
     smallPhone(tester);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(withProviders(MaterialApp(
       home: MonthlyEntriesScreen(
         api: _FakeApi(),
         customer: {
@@ -262,7 +263,7 @@ void main() {
           'defaultPrice': 72.0,
         },
       ),
-    ));
+    )));
     await _settle(tester);
   });
 }

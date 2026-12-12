@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:get/get.dart';
 
 import 'package:dairy/app/app.dart';
+import 'test_scope.dart';
 
 void main() {
   setUp(() {
@@ -16,7 +17,7 @@ void main() {
   });
 
   testWidgets('shows the dairy login screen', (tester) async {
-    await tester.pumpWidget(const DairyApp());
+    await tester.pumpWidget(withProviders(const DairyApp()));
     await tester.pumpAndSettle();
 
     expect(find.text('Dairy Desk'), findsOneWidget);
@@ -31,7 +32,7 @@ void main() {
   });
 
   testWidgets('can switch to signup', (tester) async {
-    await tester.pumpWidget(const DairyApp());
+    await tester.pumpWidget(withProviders(const DairyApp()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create account').first);
     await tester.pump();

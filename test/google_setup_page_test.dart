@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'test_scope.dart';
 
 void main() {
   testWidgets('Google setup page needs a dairy name and a 10-digit mobile before saving', (tester) async {
@@ -18,9 +19,9 @@ void main() {
         return http.Response('{}', 200);
       }),
     );
-    await tester.pumpWidget(GetMaterialApp(
+    await tester.pumpWidget(withProviders(GetMaterialApp(
       home: GoogleSetupPage(api: api, firstName: 'Ramesh', lastName: 'Patel'),
-    ));
+    )));
     await tester.pump();
     expect(find.text('Ramesh'), findsOneWidget); // prefilled from Google
     expect(find.text('Patel'), findsOneWidget);
@@ -47,9 +48,9 @@ void main() {
         return http.Response('{}', 200);
       }),
     );
-    await tester.pumpWidget(GetMaterialApp(
+    await tester.pumpWidget(withProviders(GetMaterialApp(
       home: GoogleSetupPage(api: api, setupToken: 'setup-token', firstName: 'Ramesh'),
-    ));
+    )));
     await tester.pump();
     expect(sent, isEmpty); // opening the page saves nothing
     await tester.enterText(find.byType(TextFormField).at(2), 'Shree Dairy');

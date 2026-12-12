@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
-import 'package:dairy/app/app_controller.dart';
+import 'package:dairy/app/nav_order.dart';
+import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/customers/customer_search.dart';
@@ -28,7 +30,7 @@ import 'package:dairy/features/settings/screens/settings_page.dart';
 import 'package:dairy/features/customers/screens/customer_form_page.dart';
 import 'package:dairy/ui/layout.dart';
 
-// Bottom bar tabs indexed by page id; AppController.navOrder holds the user's order.
+// Bottom bar tabs indexed by page id; navOrderProvider holds the user's order.
 const navTabIcons = [
   LucideIcons.layoutDashboard,
   LucideIcons.users,
@@ -71,24 +73,22 @@ class _VoiceNavButton extends StatelessWidget {
   }
 }
 
-class Dashboard extends StatefulWidget {
+class Dashboard extends ConsumerStatefulWidget {
   const Dashboard({super.key, required this.api});
   final ApiService api;
 
   @override
-  State<Dashboard> createState() => _DashboardState();
+  ConsumerState<Dashboard> createState() => _DashboardState();
 }
 
-class _DashboardState extends State<Dashboard> {
+class _DashboardState extends ConsumerState<Dashboard> {
   // Page id of the open tab; null opens the first tab of the user's bottom bar order.
   int? _currentTab;
 
-  /// Back in the app after a while: reload the visible tab (the dashboard itself reloads in AppController).
+  /// Back in the app after a while: reload the visible tab (the dashboard itself reloads in AppSession).
   void _onAppResumed() {
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    final order = Get.isRegistered<AppController>()
-        ? Get.find<AppController>().navOrder.toList()
-        : const [0, 1, 2, 3];
+    final order = ref.read(navOrderProvider);
     switch (_currentTab ?? order.first) {
       case 1:
         controller.loadCustomers();
@@ -138,13 +138,11 @@ class _DashboardState extends State<Dashboard> {
     ResumeRefresh.ticks.addListener(_onAppResumed);
     ApiService.dataChanged.addListener(_onDataChanged);
 
-    if (Get.isRegistered<AppController>()) {
-      final appCtrl = Get.find<AppController>();
-      final latest = appCtrl.updateService.latestInfo.value;
-      if (appCtrl.updateService.hasUpdate.value && latest != null) {
-        appCtrl.updateService.navigateToUpdateScreen(latest);
-        return;
-      }
+    final updateService = ref.read(appUpdateServiceProvider);
+    final latest = updateService.latestInfo.value;
+    if (updateService.hasUpdate.value && latest != null) {
+      updateService.navigateToUpdateScreen(latest);
+      return;
     }
 
     NotificationService.instance.initialize(
@@ -184,20 +182,16 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final order = ref.watch(navOrderProvider);
+    final updateService = ref.watch(appUpdateServiceProvider);
     return Obx(() {
-      if (Get.isRegistered<AppController>()) {
-        final appCtrl = Get.find<AppController>();
-        final updateInfo = appCtrl.updateService.latestInfo.value;
-        if (appCtrl.updateService.hasUpdate.value && updateInfo != null) {
-          return AppUpdateScreen(
-            info: updateInfo,
-            updateService: appCtrl.updateService,
-          );
-        }
+      final updateInfo = updateService.latestInfo.value;
+      if (updateService.hasUpdate.value && updateInfo != null) {
+        return AppUpdateScreen(
+          info: updateInfo,
+          updateService: updateService,
+        );
       }
-      final List<int> order = Get.isRegistered<AppController>()
-          ? Get.find<AppController>().navOrder.toList()
-          : const [0, 1, 2, 3];
       final currentTab = _currentTab ?? order.first;
       // Bottom bar slots: the tabs with the voice entry mic (null) in the middle.
       final List<int?> slots = [...order.take(2), null, ...order.skip(2)];

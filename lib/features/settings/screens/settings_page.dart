@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
-import 'package:dairy/app/app_controller.dart';
+import 'package:dairy/app/nav_order.dart';
+import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/whatsapp_app.dart';
@@ -27,7 +29,7 @@ import 'package:dairy/ui/settings_tile.dart';
 import 'package:dairy/features/settings/screens/profile_page.dart';
 import 'package:dairy/features/settings/screens/change_password_page.dart';
 
-class SettingsPage extends StatefulWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({
     super.key,
     required this.api,
@@ -39,10 +41,10 @@ class SettingsPage extends StatefulWidget {
   final double defaultPrice;
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends ConsumerState<SettingsPage> {
   late String language;
   String _reminderSubtitle = 'Daily at 02:00 PM & 10:00 PM';
 
@@ -91,14 +93,13 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _showNavOrderSheet() {
-    final appCtrl = Get.find<AppController>();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       backgroundColor: Colors.white,
       builder: (_) => SafeArea(
-        child: Obx(() {
-          final order = appCtrl.navOrder.toList();
+        child: Consumer(builder: (context, ref, _) {
+          final order = [...ref.watch(navOrderProvider)];
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,7 +119,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 buildDefaultDragHandles: false,
                 onReorderItem: (from, to) {
                   order.insert(to, order.removeAt(from));
-                  appCtrl.setNavOrder(order);
+                  ref.read(navOrderProvider.notifier).set(order);
                 },
                 children: [
                   for (var i = 0; i < order.length; i++)
@@ -145,8 +146,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _checkForUpdates(BuildContext context) async {
-    if (!Get.isRegistered<AppController>()) return;
-    final appCtrl = Get.find<AppController>();
+    final updateService = ref.read(appUpdateServiceProvider);
     Get.snackbar(
       T.t('App Updates'),
       T.t('Checking for latest version...'),
@@ -157,7 +157,7 @@ class _SettingsPageState extends State<SettingsPage> {
     // Web always loads the newest deployed build, so there is nothing to check.
     final info = kIsWeb
         ? null
-        : await appCtrl.updateService.checkForUpdate(silent: false);
+        : await updateService.checkForUpdate(silent: false);
     if (kIsWeb || (info != null && !info.isUpdateAvailable)) {
       Get.snackbar(
         T.t('Up to Date'),
@@ -168,7 +168,7 @@ class _SettingsPageState extends State<SettingsPage> {
         margin: const EdgeInsets.all(16),
       );
     } else if (info != null) {
-      appCtrl.updateService.navigateToUpdateScreen(info);
+      updateService.navigateToUpdateScreen(info);
     } else {
       Get.snackbar(
         T.t('App Updates'),
@@ -509,21 +509,19 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
-              if (Get.isRegistered<AppController>()) ...[
-                const Divider(
-                  height: 1,
-                  indent: 54,
-                  endIndent: 14,
-                  color: Color(0xfff1f5f9),
-                ),
-                SettingsListTile(
-                  icon: LucideIcons.arrowUpDown,
-                  iconBg: const Color(0xffe0e7ff),
-                  iconColor: const Color(0xff4f46e5),
-                  title: T.t('Bottom bar order'),
-                  onTap: _showNavOrderSheet,
-                ),
-              ],
+              const Divider(
+                height: 1,
+                indent: 54,
+                endIndent: 14,
+                color: Color(0xfff1f5f9),
+              ),
+              SettingsListTile(
+                icon: LucideIcons.arrowUpDown,
+                iconBg: const Color(0xffe0e7ff),
+                iconColor: const Color(0xff4f46e5),
+                title: T.t('Bottom bar order'),
+                onTap: _showNavOrderSheet,
+              ),
             ],
           ),
         ),
@@ -553,24 +551,21 @@ class _SettingsPageState extends State<SettingsPage> {
           child: InkWell(
             onLongPress: () {
               // Allows owner to preview and test the update screen lockout
-              if (Get.isRegistered<AppController>()) {
-                final appCtrl = Get.find<AppController>();
-                appCtrl.updateService.navigateToUpdateScreen(
-                  AppVersionInfo(
-                    latestVersion: '1.0.2',
-                    buildNumber: 3,
-                    minSupportedVersion: '1.0.2',
-                    forceUpdate: true,
-                    title: 'New Version Available! 🚀',
-                    releaseNotes: '• Dynamic version tracking in Settings\n• Full-screen update lockout preview\n• Direct OTA update installation',
-                    downloadUrl: '/app/download-latest',
-                    apkSize: '59.7 MB',
-                    publishedAt: DateTime.now().toIso8601String(),
-                    isUpdateAvailable: true,
-                    mustForceUpdate: true,
-                  ),
-                );
-              }
+              ref.read(appUpdateServiceProvider).navigateToUpdateScreen(
+                AppVersionInfo(
+                  latestVersion: '1.0.2',
+                  buildNumber: 3,
+                  minSupportedVersion: '1.0.2',
+                  forceUpdate: true,
+                  title: 'New Version Available! 🚀',
+                  releaseNotes: '• Dynamic version tracking in Settings\n• Full-screen update lockout preview\n• Direct OTA update installation',
+                  downloadUrl: '/app/download-latest',
+                  apkSize: '59.7 MB',
+                  publishedAt: DateTime.now().toIso8601String(),
+                  isUpdateAvailable: true,
+                  mustForceUpdate: true,
+                ),
+              );
             },
             borderRadius: BorderRadius.circular(8),
             child: Padding(

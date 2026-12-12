@@ -4,47 +4,45 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/services/resume_refresh.dart';
 import 'package:dairy/core/l10n/app_language.dart';
+import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
+import 'package:dairy/features/auth/screens/auth_page.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
 import 'package:dairy/ui/saved_tick.dart';
 import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
 
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
-class AppController extends GetxController with WidgetsBindingObserver {
-  AppController(
-    this.api, {
-    this.authPageBuilder,
-    AppUpdateService? updateService,
-  }) : updateService = updateService ?? AppUpdateService(api: api);
+/// True once the stored session is read (the app shows a blank screen only until then).
+final appSessionProvider = NotifierProvider<AppSession, bool>(AppSession.new);
 
-  final ApiService api;
-  final Widget Function(ApiService api)? authPageBuilder;
-  final AppUpdateService updateService;
-  final ready = false.obs;
-
-  /// Bottom bar tab order as page ids: 0 Dashboard, 1 Customers, 2 Messages, 3 Settings.
-  final navOrder = <int>[0, 1, 2, 3].obs;
-  static const _navOrderKey = 'bottom_nav_order';
+/// App-wide session work: restores the login, logs out on expiry, syncs offline entries when the
+/// network is back, and reloads after the app was in the background.
+class AppSession extends Notifier<bool> with WidgetsBindingObserver {
+  // Read once in build(): Riverpod forbids ref.read inside onDispose.
+  late ApiService api;
+  late AppUpdateService updateService;
 
   Timer? _sessionCheckTimer;
   StreamSubscription<List<ConnectivityResult>>? _networkSub;
   bool _isRedirecting = false;
 
   @override
-  void onInit() {
-    super.onInit();
+  bool build() {
+    api = ref.read(apiProvider);
+    updateService = ref.read(appUpdateServiceProvider);
     WidgetsBinding.instance.addObserver(this);
     api.onSessionExpired = handleSessionExpired;
     api.rejectedEntry.addListener(_showRejectedEntry);
-    _restoreSession();
-    _loadNavOrder();
+    ref.onDispose(_dispose);
+    unawaited(_restoreSession());
 
     // Periodically verify session validity when running in production
     if (!_isFlutterTest) {
@@ -62,15 +60,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
         interval: const Duration(minutes: 5),
       );
     }
+    return false;
   }
 
-  @override
-  void onClose() {
+  void _dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    api.rejectedEntry.removeListener(_showRejectedEntry);
     _sessionCheckTimer?.cancel();
     _networkSub?.cancel();
-    updateService.stopPeriodicChecks();
-    super.onClose();
   }
 
   DateTime? _backgroundSince;
@@ -98,28 +95,8 @@ class AppController extends GetxController with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadNavOrder() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(_navOrderKey)?.map(int.tryParse).toList();
-      // Only accept a full permutation of the 4 pages; anything else keeps the default.
-      if (saved != null &&
-          saved.length == 4 &&
-          {0, 1, 2, 3}.containsAll(saved) &&
-          saved.toSet().length == 4) {
-        navOrder.assignAll(saved.cast<int>());
-      }
-    } catch (_) {}
-  }
-
-  Future<void> setNavOrder(List<int> order) async {
-    navOrder.assignAll(order);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_navOrderKey, order.map((e) => '$e').toList());
-  }
-
   Future<void> checkSessionValidity({bool remote = false}) async {
-    if (!ready.value || !api.hasSession || _isRedirecting) return;
+    if (!state || !api.hasSession || _isRedirecting) return;
     if (api.isTokenExpired) {
       handleSessionExpired(reason: 'Session expired. Please log in again.');
       return;
@@ -132,10 +109,6 @@ class AppController extends GetxController with WidgetsBindingObserver {
         // Network/offline failures are safely ignored so offline collection continues smoothly.
       }
     }
-  }
-
-  Future<void> checkForUpdatesManual() async {
-    await updateService.checkForUpdate(silent: false);
   }
 
   Future<void> handleSessionExpired({String? reason}) async {
@@ -154,11 +127,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Redirect to login screen
-        if (authPageBuilder != null) {
-          Get.offAll(() => authPageBuilder!(api));
-        } else {
-          Get.offAllNamed('/auth');
-        }
+        Get.offAll(() => AuthPage(api: api));
 
         final isDeactivated =
             reason?.toLowerCase().contains('deactivated') == true;
@@ -201,7 +170,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
     } catch (_) {
       // Graceful fallback so app always loads even if stored session is unreadable
     } finally {
-      ready.value = true;
+      state = true;
     }
     // No splash: the home/dashboard Obx swaps to AppUpdateScreen as soon as this lands.
     if (!_isFlutterTest) {

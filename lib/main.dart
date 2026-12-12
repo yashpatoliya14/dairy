@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart'
     show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -10,6 +11,7 @@ import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/notification_service.dart';
 
 import 'package:dairy/app/app.dart';
+import 'package:dairy/app/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,5 +68,5 @@ Future<void> main() async {
       ),
     );
   }
-  runApp(const DairyApp());
+  runApp(UncontrolledProviderScope(container: appContainer, child: const DairyApp()));
 }

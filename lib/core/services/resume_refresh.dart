@@ -12,7 +12,7 @@ abstract final class ResumeRefresh {
   /// True while a payment page (Razorpay) has the app in the background: no reload mid-payment.
   static bool paymentInProgress = false;
 
-  /// Called by AppController when the app is resumed after being away for [away].
+  /// Called by AppSession when the app is resumed after being away for [away].
   static void appResumed(Duration away) {
     if (away < minAway || paymentInProgress) return;
     ticks.value++;
