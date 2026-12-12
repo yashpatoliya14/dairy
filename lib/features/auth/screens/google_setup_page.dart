@@ -63,6 +63,7 @@ class _GoogleSetupPageState extends State<GoogleSetupPage> {
           dairyName: dairyName.text.trim(),
           phoneNumber: phone.text.trim(),
         );
+        await widget.api.savePendingSetup({'step': 'defaults'});
         replaceAllPages(() => MilkDefaultsSetupPage(api: widget.api));
       } else {
         await widget.api.updateProfile(
@@ -71,6 +72,7 @@ class _GoogleSetupPageState extends State<GoogleSetupPage> {
           dairyName: dairyName.text.trim(),
           phoneNumber: phone.text.trim(),
         );
+        await widget.api.savePendingSetup(null);
         await openDashboard(widget.api);
       }
     } catch (error) {

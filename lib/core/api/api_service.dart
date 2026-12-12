@@ -56,6 +56,21 @@ class ApiService {
   static const _tokenKey = 'dairy_jwt';
   static const _expiryKey = 'dairy_jwt_expiry';
   static const _lastEmailKey = 'dairy_last_account_email';
+  static const _pendingSetupKey = 'dairy_pending_setup';
+
+  /// The sign-up step open when the app was closed, so reopening continues it: {'step': 'google'
+  /// (new Google email: setupToken, firstName, lastName), 'profile' or 'defaults'}. Null when none.
+  Map<String, dynamic>? pendingSetup;
+
+  Future<void> savePendingSetup(Map<String, dynamic>? step) async {
+    pendingSetup = step;
+    final p = await SharedPreferences.getInstance();
+    if (step == null) {
+      await p.remove(_pendingSetupKey);
+    } else {
+      await p.setString(_pendingSetupKey, jsonEncode(step));
+    }
+  }
   static const Duration sessionLifetime = Duration(days: 30);
 
   DateTime? _expiry;
@@ -111,6 +126,12 @@ class ApiService {
 
   Future<void> loadSession() async {
     final preferences = await SharedPreferences.getInstance();
+    try {
+      final raw = preferences.getString(_pendingSetupKey);
+      pendingSetup = raw == null ? null : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      pendingSetup = null;
+    }
     final token = preferences.getString(_tokenKey);
     final expiry = preferences.getInt(_expiryKey);
     if (token != null && token.trim().isNotEmpty) {
@@ -859,7 +880,9 @@ class ApiService {
     _paymentQr = null;
     _paymentQrLoaded = false;
     _dailySummaries.clear();
+    pendingSetup = null; // another account's unfinished sign-up must never resume
     final p = await SharedPreferences.getInstance();
+    await p.remove(_pendingSetupKey);
     await p.remove(_paymentQrKey);
     await p.remove(_legacyPaymentQrKey);
     await p.remove(_dailySummaryKey);

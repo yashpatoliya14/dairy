@@ -14,6 +14,8 @@ import 'package:dairy/features/app_update/screens/app_update_screen.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
 
 import 'package:dairy/features/auth/screens/auth_page.dart';
+import 'package:dairy/features/auth/screens/google_setup_page.dart';
+import 'package:dairy/features/auth/screens/milk_defaults_setup_page.dart';
 import 'package:dairy/app/theme.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/ui/app_nav.dart';
@@ -49,9 +51,18 @@ class DairyApp extends ConsumerWidget {
               updateService: updateService,
             );
           }
-          return api.hasSession
-              ? Dashboard(api: api)
-              : AuthPage(api: api);
+          if (!api.hasSession) return AuthPage(api: api);
+          // Signed in but the sign-up was left unfinished: continue where it stopped.
+          final pending = api.pendingSetup;
+          return switch (pending?['step']) {
+            'profile' => GoogleSetupPage(
+                api: api,
+                firstName: '${pending!['firstName'] ?? ''}',
+                lastName: '${pending['lastName'] ?? ''}',
+              ),
+            'defaults' => MilkDefaultsSetupPage(api: api),
+            _ => Dashboard(api: api),
+          };
         },
       ),
     );

@@ -49,6 +49,7 @@ class _MilkDefaultsSetupPageState extends State<MilkDefaultsSetupPage> {
         defaultLiters: double.parse(liters.text.trim()),
         defaultPrice: double.parse(price.text.trim()),
       );
+      await widget.api.savePendingSetup(null);
       await openDashboard(widget.api);
     } catch (error) {
       if (mounted) showAuthMessage(context, error);

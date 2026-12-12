@@ -56,7 +56,8 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     setState(() => busy = true);
     try {
       await widget.api.verifyEmail(widget.email, code.text.trim());
-      // A just-verified email is a new account: ask its milk defaults first.
+      // A just-verified email is a new account: ask its milk defaults first (resumed if the app closes).
+      await widget.api.savePendingSetup({'step': 'defaults'});
       if (mounted) replaceAllPages(() => MilkDefaultsSetupPage(api: widget.api));
     } catch (error) {
       if (mounted) showAuthMessage(context, error);

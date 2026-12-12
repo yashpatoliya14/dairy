@@ -62,6 +62,33 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         }
       });
     }
+    // The app was closed on the Google setup page: open it again (Back still returns here).
+    final pending = widget.api.pendingSetup;
+    if (pending?['step'] == 'google') {
+      final exp = ApiService.extractJwtExpiry('${pending!['setupToken']}');
+      if (exp != null && DateTime.now().isBefore(exp)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openGoogleSetup(pending));
+      } else {
+        widget.api.savePendingSetup(null); // expired: sign in with Google again
+      }
+    }
+  }
+
+  /// Name, dairy name and mobile after Google sign-in. With a setup token (new email) nothing is
+  /// saved yet, so Back returns here; an older half-made account is signed in, so it replaces all.
+  void _openGoogleSetup(Map<String, dynamic> step) {
+    final setupToken = step['setupToken'] as String?;
+    final page = GoogleSetupPage(
+      api: widget.api,
+      setupToken: setupToken,
+      firstName: '${step['firstName'] ?? ''}',
+      lastName: '${step['lastName'] ?? ''}',
+    );
+    if (setupToken != null) {
+      openPage(() => page);
+    } else {
+      replaceAllPages(() => page);
+    }
   }
 
   Future<void> submit() async {
@@ -132,18 +159,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       if (res['needsSetup'] == true) {
         final user = (res['user'] as Map?) ?? const {};
         final setupToken = res['setupToken'] as String?;
-        final page = GoogleSetupPage(
-          api: widget.api,
-          setupToken: setupToken,
-          firstName: '${user['firstName'] ?? ''}',
-          lastName: '${user['lastName'] ?? ''}',
-        );
-        // New account: nothing is saved yet, so back returns here. An older half-made one is signed in.
-        if (setupToken != null) {
-          openPage(() => page);
-        } else {
-          replaceAllPages(() => page);
-        }
+        // Remembered, so closing the app on the setup page reopens it there.
+        final step = {
+          'step': setupToken != null ? 'google' : 'profile',
+          'setupToken': ?setupToken,
+          'firstName': '${user['firstName'] ?? ''}',
+          'lastName': '${user['lastName'] ?? ''}',
+        };
+        await widget.api.savePendingSetup(step);
+        _openGoogleSetup(step);
       } else {
         await _openDashboard();
         _welcomeBackIfRestored(res);
