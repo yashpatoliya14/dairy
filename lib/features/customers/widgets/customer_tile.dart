@@ -259,9 +259,6 @@ class CustomerTile extends StatelessWidget {
     final channel = '${customer['notificationChannel'] ?? 'whatsapp'}'
         .toLowerCase();
     final isWhatsApp = channel == 'whatsapp';
-    final hasToday =
-        customer['hasTodayEntry'] == true && customer['todayLiters'] != null;
-    final todayLiters = asDouble(customer['todayLiters']);
 
     final double netDue =
         double.tryParse('${customer['netBalanceDue'] ?? 0}') ?? 0.0;
@@ -560,17 +557,14 @@ class CustomerTile extends StatelessWidget {
                             ),
                           ),
                         const SizedBox(width: 4),
-                        // Today's milk: a quiet "✓ 2.5 L" once saved, otherwise the primary Entry action.
+                        // Always the same "+ Entry" button, even after today's milk is saved: the sheet it
+                        // opens shows today's liters and lets the user add more or replace them.
                         _CardButton(
                           onTap: () => _addMilk(context),
-                          icon: hasToday ? LucideIcons.check : LucideIcons.plus,
-                          label: hasToday ? '${formatLiters(todayLiters)} L' : T.t('Entry'),
-                          background: hasToday
-                              ? const Color(0xffe8f3ec)
-                              : const Color(0xff2d7a55),
-                          foreground: hasToday
-                              ? const Color(0xff1b4d36)
-                              : Colors.white,
+                          icon: LucideIcons.plus,
+                          label: T.t('Entry'),
+                          background: const Color(0xff2d7a55),
+                          foreground: Colors.white,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           textStyle: const TextStyle(
                             fontSize: 12.5,

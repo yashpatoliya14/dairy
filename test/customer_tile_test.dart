@@ -11,7 +11,7 @@ import 'test_theme.dart';
 // The card's buttons are light hand-made ones (not Material buttons), so these check they still
 // behave like the Material ones: the menu, the 48 dp touch area and the screen reader labels.
 void main() {
-  Future<void> pumpCard(WidgetTester tester, {double width = 400}) async {
+  Future<void> pumpCard(WidgetTester tester, {double width = 400, Map<String, dynamic>? customer}) async {
     tester.view.physicalSize = Size(width * 3, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -21,7 +21,7 @@ void main() {
       home: Scaffold(
         body: ListView(children: [
           CustomerTile(
-            customer: const {'id': 'c1', 'name': 'Ramesh', 'uniqueNumber': '1', 'phoneNumber': '+919876543210'},
+            customer: customer ?? const {'id': 'c1', 'name': 'Ramesh', 'uniqueNumber': '1', 'phoneNumber': '+919876543210'},
             api: ApiService(baseUrl: 'http://localhost:3000'),
             onChanged: () async {},
           ),
@@ -56,6 +56,19 @@ void main() {
     await tester.tapAt(Offset(box.center.dx, box.bottom + 6));
     await tester.pumpAndSettle();
     expect(find.text('Liters to add'), findsOneWidget);
+  });
+
+  testWidgets('milk already saved today: still + Entry (not the liters), and the sheet shows what was saved', (tester) async {
+    await pumpCard(tester, customer: const {
+      'id': 'c1', 'name': 'Ramesh', 'uniqueNumber': '1',
+      'hasTodayEntry': true, 'todayLiters': 2.5, 'todayPrice': 60.0, 'todayTotal': 150.0,
+    });
+    expect(find.text('Entry'), findsOneWidget);
+    expect(find.text('2.5 L'), findsNothing);
+
+    await tester.tap(find.text('Entry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Already recorded: 2.50 L'), findsOneWidget);
   });
 
   testWidgets('small phone: Details is an icon with its name for the screen reader', (tester) async {
