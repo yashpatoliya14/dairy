@@ -33,4 +33,26 @@ void main() {
     expect(m(ramesh, 'suresh'), isFalse);
     expect(m(ramesh, ''), isTrue);
   });
+
+  test('Gujarati and Hindi digits become ASCII, other text is unchanged', () {
+    expect(normalizeDigits('૧૨ - १२ - 12'), '12 - 12 - 12');
+    expect(normalizeDigits('રમેશ ૫'), 'રમેશ 5');
+    expect(normalizeDigits('Ramesh'), 'Ramesh');
+  });
+
+  test('sort by customer number (none last), then name; wrapped items too', () {
+    final list = [
+      {'name': 'B', 'uniqueNumber': '10'},
+      {'name': 'No number'},
+      {'name': 'Z', 'uniqueNumber': '૨'},
+      {'name': 'A', 'uniqueNumber': '10'},
+      {'name': 'C', 'customerNumber': '#3'},
+    ];
+    expect(sortCustomersByNumber(list).map((c) => c['name']), ['Z', 'C', 'A', 'B', 'No number']);
+    final wrapped = [for (final c in list) {'customer': c}];
+    expect(
+      sortCustomersByNumber(wrapped, customerOf: (i) => i['customer'] as Map).map((i) => (i['customer'] as Map)['name']),
+      ['Z', 'C', 'A', 'B', 'No number'],
+    );
+  });
 }

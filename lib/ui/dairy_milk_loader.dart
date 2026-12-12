@@ -300,7 +300,8 @@ class _DairyMilkLoaderState extends State<DairyMilkLoader>
     final effectiveAccentColor =
         widget.accentColor ?? const Color(0xFFF6C95D);
 
-    final bottleWidget = AnimatedBuilder(
+    // Own layer: the bottle repaints every frame, the screen around it does not.
+    final bottleWidget = RepaintBoundary(child: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         // Subtle tilt/breathing wobble to feel alive
@@ -318,7 +319,7 @@ class _DairyMilkLoaderState extends State<DairyMilkLoader>
           ),
         );
       },
-    );
+    ));
 
     if (!widget.showText) {
       return bottleWidget;
@@ -774,7 +775,7 @@ class _DairyMilkMiniLoaderState extends State<DairyMilkMiniLoader>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
+    return RepaintBoundary(child: AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         return CustomPaint(
@@ -786,7 +787,7 @@ class _DairyMilkMiniLoaderState extends State<DairyMilkMiniLoader>
           ),
         );
       },
-    );
+    ));
   }
 }
 
@@ -925,7 +926,7 @@ class _SmallDancingDotsState extends State<_SmallDancingDots>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
+    return RepaintBoundary(child: AnimatedBuilder(
       animation: _dotController,
       builder: (context, _) {
         return Row(
@@ -951,6 +952,6 @@ class _SmallDancingDotsState extends State<_SmallDancingDots>
           }),
         );
       },
-    );
+    ));
   }
 }

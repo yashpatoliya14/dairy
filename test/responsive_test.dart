@@ -2,6 +2,7 @@ import 'package:dairy/app/providers.dart';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/resume_refresh.dart';
 import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 import 'package:flutter/material.dart';
@@ -194,6 +195,25 @@ void main() {
     ResumeRefresh.appResumed(const Duration(seconds: 3)); // quick look elsewhere: no reload
     await _settle(tester);
     expect(api.customerLoads, before + 1);
+  });
+
+  testWidgets('tabs are built when first opened, and an open tab switches language', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    addTearDown(() => T.current = 'en');
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
+    await _settle(tester);
+    // Messages and Customers are not built until the user opens them.
+    expect(find.byType(TextField, skipOffstage: false), findsNothing);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
+    await _settle(tester);
+    expect(find.text('Search by name or customer number'), findsOneWidget);
+
+    await appContainer.read(languageProvider.notifier).setLanguage('hi');
+    await _settle(tester);
+    expect(find.text(T.t('Search by name or customer number', language: 'hi')), findsOneWidget);
+    expect(find.text('Search by name or customer number'), findsNothing);
   });
 
   testWidgets('Back on a main tab asks before leaving: Stay keeps the app, Exit closes it', (tester) async {

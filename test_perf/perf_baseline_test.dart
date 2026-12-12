@@ -97,15 +97,24 @@ class _BigApi extends ApiService {
   Future<List<Map<String, dynamic>>> getMonthlyBillsSummary({int? year, int? month}) async => [];
 }
 
-/// Median milliseconds of [run] over [times] runs.
-Future<double> _median(int times, Future<void> Function() run) async {
+// Widget rebuilds counted by the framework (debug mode). Unlike time, this does not depend on how
+// busy the machine is, so it shows whether a change really saved work.
+var _builds = 0;
+
+/// Median milliseconds of [run] over [times] runs; [builds] gets the median rebuild count.
+Future<double> _median(int times, Future<void> Function() run, {required String label, required Map<String, int> builds}) async {
   final ms = <double>[];
+  final counts = <int>[];
   for (var i = 0; i < times; i++) {
+    _builds = 0;
     final sw = Stopwatch()..start();
     await run();
     ms.add(sw.elapsedMicroseconds / 1000);
+    counts.add(_builds);
   }
   ms.sort();
+  counts.sort();
+  builds[label] = counts[counts.length ~/ 2];
   return ms[ms.length ~/ 2];
 }
 
@@ -117,6 +126,7 @@ Future<void> _frames(WidgetTester tester, [int n = 6]) async {
 
 void main() {
   final results = <String, double>{};
+  final builds = <String, int>{};
 
   setUp(() {
     resetAppContainer();
@@ -126,7 +136,8 @@ void main() {
   tearDownAll(() {
     final lines = [
       'Speed baseline, $_count customers (median ms, test engine):',
-      for (final e in results.entries) '  ${e.key.padRight(34)} ${e.value.toStringAsFixed(1)}',
+      for (final e in results.entries)
+        '  ${e.key.padRight(34)} ${e.value.toStringAsFixed(1).padLeft(8)} ms ${'${builds[e.key]}'.padLeft(7)} builds',
     ];
     // ignore: avoid_print
     print(lines.join('\n'));
@@ -137,17 +148,19 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
+    debugOnRebuildDirtyWidget = (_, _) => _builds++;
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
 
     final api = _BigApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
-    results['open app (dashboard)'] = await _median(1, () async {
+    results['open app (dashboard)'] = await _median(1, label: 'open app (dashboard)', builds: builds, () async {
       await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
       await _frames(tester);
     });
 
     Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
 
-    results['switch to Customers tab'] = await _median(3, () async {
+    results['switch to Customers tab'] = await _median(3, label: 'switch to Customers tab', builds: builds, () async {
       await tester.tap(tab('Home'));
       await _frames(tester, 3);
       await tester.tap(tab('Customers'));
@@ -156,7 +169,7 @@ void main() {
     await _frames(tester);
 
     final search = find.byType(TextField).first;
-    results['type one letter in search'] = await _median(5, () async {
+    results['type one letter in search'] = await _median(5, label: 'type one letter in search', builds: builds, () async {
       await tester.enterText(search, 'Ramesh');
       await tester.pump();
       await tester.enterText(search, '');
@@ -164,12 +177,12 @@ void main() {
     });
 
     final list = find.byType(Scrollable).first;
-    results['scroll customer list (1 fling)'] = await _median(5, () async {
+    results['scroll customer list (1 fling)'] = await _median(5, label: 'scroll customer list (1 fling)', builds: builds, () async {
       await tester.fling(list, const Offset(0, -1500), 3000);
       await _frames(tester, 4);
     });
 
-    results['switch to Messages tab'] = await _median(3, () async {
+    results['switch to Messages tab'] = await _median(3, label: 'switch to Messages tab', builds: builds, () async {
       await tester.tap(tab('Home'));
       await _frames(tester, 3);
       await tester.tap(tab('Messages'));
@@ -177,7 +190,7 @@ void main() {
     });
     await _frames(tester);
 
-    results['switch to Home tab'] = await _median(3, () async {
+    results['switch to Home tab'] = await _median(3, label: 'switch to Home tab', builds: builds, () async {
       await tester.tap(tab('Customers'));
       await _frames(tester, 3);
       await tester.tap(tab('Home'));

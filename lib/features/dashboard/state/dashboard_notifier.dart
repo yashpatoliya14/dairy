@@ -9,6 +9,7 @@ import 'package:dairy/app/providers.dart';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/utils/json.dart';
 import 'package:dairy/ui/saved_tick.dart';
 
 double _asDouble(dynamic value, double fallback) {
@@ -232,7 +233,8 @@ class DashboardNotifier extends Notifier<DashboardState> {
       );
 
       if (custRaw != null && custRaw.isNotEmpty) {
-        final decoded = jsonDecode(custRaw);
+        final decoded = await decodeJson(custRaw);
+        if (!live.mounted) return;
         if (decoded is List) {
           _setCustomers(
             decoded
@@ -244,7 +246,8 @@ class DashboardNotifier extends Notifier<DashboardState> {
       }
 
       if (sumRaw != null && sumRaw.isNotEmpty) {
-        final decoded = jsonDecode(sumRaw);
+        final decoded = await decodeJson(sumRaw);
+        if (!live.mounted) return;
         if (decoded is Map) {
           _applySummaryData(Map<String, dynamic>.from(decoded));
         }

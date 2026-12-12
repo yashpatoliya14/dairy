@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dairy/core/utils/json.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
 
 class ApiService {
@@ -268,7 +269,7 @@ class ApiService {
 
   Future<List<Map<String, dynamic>>> getCustomers() async {
     final response = await _send('GET', '/customers');
-    final data = jsonDecode(response.body);
+    final data = await decodeJson(response.body);
     final list = data is List
         ? data
         : data is Map
@@ -303,7 +304,7 @@ class ApiService {
   Future<Map<String, dynamic>> getBootstrapData({String? date}) async {
     final query = date != null && date.trim().isNotEmpty ? '?date=$date' : '';
     final response = await _send('GET', '/customers/bootstrap$query');
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    return Map<String, dynamic>.from(await decodeJson(response.body) as Map);
   }
 
   Future<List<Map<String, dynamic>>> getMonthlyBillsSummary({
@@ -314,7 +315,7 @@ class ApiService {
       'GET',
       '/customers/monthly-bills?year=$year&month=$month',
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJson(response.body);
     final list = data is List ? data : <dynamic>[];
     return list
         .whereType<Map>()
@@ -737,7 +738,7 @@ class ApiService {
       showLoader: showLoader,
       loaderMessage: 'Loading daily summary...',
     );
-    final res = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final res = Map<String, dynamic>.from(await decodeJson(response.body) as Map);
     final key = date ?? '${res['date'] ?? ''}';
     if (key.isNotEmpty) {
       _dailySummaries[key] = res;
@@ -765,7 +766,7 @@ class ApiService {
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_dailySummaryKey);
       if (raw == null) return null;
-      final saved = jsonDecode(raw) as Map;
+      final saved = await decodeJson(raw) as Map;
       if (saved['date'] != date) return null;
       return _dailySummaries[date] = Map<String, dynamic>.from(saved['data'] as Map);
     } catch (_) {

@@ -40,7 +40,12 @@ lib/
 - Code outside widgets reads providers through `appContainer` (`app/providers.dart`); tests swap the
   API with `resetAppContainer(overrides: [apiProvider.overrideWithValue(fake)])` and wrap
   `pumpWidget` in `withProviders` (`test/test_scope.dart`).
-- Speed check: `flutter test test_perf/perf_baseline_test.dart`, compared with `test_perf/BASELINE.md`.
+- Speed check: `flutter test test_perf/perf_baseline_test.dart`, compared with `test_perf/BASELINE.md`
+  (compare the rebuild counts; the milliseconds are noisy).
+- Keep it fast: the bottom-bar tabs are built when first opened and reused (`home_shell.dart`); filter
+  lists with `customerSearch(query)` and sort with `sortCustomersByNumber` (`customer_search.dart`), never
+  inside a comparator; parse big replies with `decodeJson` (`core/utils/json.dart`); wrap new
+  always-running animations in a `RepaintBoundary`.
 
 ---
 

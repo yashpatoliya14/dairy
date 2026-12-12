@@ -862,15 +862,26 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
+  // The day's rows as typed maps, converted once per server reply (not on every tap or letter typed).
+  List? _rowsFrom;
+  List<Map<String, dynamic>> _rowsCache = const [];
+
+  List<Map<String, dynamic>> get _rows {
+    final raw = _dailyData?['customers'] as List?;
+    if (raw == null) return const [];
+    if (!identical(raw, _rowsFrom)) {
+      _rowsFrom = raw;
+      _rowsCache = raw.whereType<Map>().map((c) => Map<String, dynamic>.from(c)).toList();
+    }
+    return _rowsCache;
+  }
+
   List<Map<String, dynamic>> _filteredCustomers() {
     if (_dailyData == null) return [];
-    final list = (_dailyData!['customers'] as List? ?? [])
-        .whereType<Map>()
-        .map((c) => Map<String, dynamic>.from(c))
-        .toList();
+    final matches = customerSearch(_searchQuery);
 
-    return list.where((item) {
-      if (!matchesCustomerSearch(item['customer'] as Map? ?? {}, _searchQuery)) {
+    return _rows.where((item) {
+      if (!matches(item['customer'] as Map? ?? const {})) {
         return false;
       }
 
@@ -904,10 +915,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     final customers = _filteredCustomers();
 
     // Calculate dynamic counts across all customers
-    final allCustomersRaw = (_dailyData?['customers'] as List? ?? [])
-        .whereType<Map>()
-        .map((c) => Map<String, dynamic>.from(c))
-        .toList();
+    final allCustomersRaw = _rows;
 
     int countReadyToSend = 0;
     int countSent = 0;

@@ -128,6 +128,44 @@ class _DashboardState extends ConsumerState<Dashboard> {
   final GlobalKey<WhatsAppMessagingScreenState> _messagesKey =
       GlobalKey<WhatsAppMessagingScreenState>();
 
+  // Tabs are built the first time they are opened, then kept (the IndexedStack keeps their state).
+  final _opened = <int>{};
+  // The same tab widgets on every rebuild, so switching tabs does not rebuild the other tabs.
+  // A language change drops them, so every tab is built again in the new language.
+  final _tabs = List<Widget?>.filled(navTabLabels.length, null);
+  String? _tabsLanguage;
+
+  Widget _tab(int page) => _tabs[page] ??= switch (page) {
+        0 => DashboardScreen(
+            api: widget.api,
+            onNavigateTab: (tabIndex) {
+              if (tabIndex == 2) {
+                _messagesKey.currentState?.reload();
+              }
+              setState(() => _currentTab = tabIndex);
+            },
+            onOpenAddCustomer: () => _openAddCustomer(context),
+            onOpenBulkAdd: () => openPage(
+              () => BulkAddCustomersScreen(
+                api: widget.api,
+                initialDefaultLiters: ref.read(dashboardProvider).defaultLiters,
+                initialDefaultPrice: ref.read(dashboardProvider).defaultPrice,
+                existingCustomers: ref.read(dashboardProvider).customers,
+                onSuccess: () async {
+                  await controller.loadCustomers();
+                  await controller.loadTodaySummary();
+                },
+              ),
+            ),
+          ),
+        1 => _CustomersTab(
+            api: widget.api,
+            onAddCustomer: () => _openAddCustomer(context),
+          ),
+        2 => WhatsAppMessagingScreen(key: _messagesKey, api: widget.api),
+        _ => SettingsPage(api: widget.api),
+      };
+
   @override
   void initState() {
     super.initState();
@@ -178,6 +216,11 @@ class _DashboardState extends ConsumerState<Dashboard> {
   Widget build(BuildContext context) {
     final order = ref.watch(navOrderProvider);
     final updateService = ref.watch(appUpdateServiceProvider);
+    final language = ref.watch(languageProvider);
+    if (language != _tabsLanguage) {
+      _tabsLanguage = language;
+      _tabs.fillRange(0, _tabs.length, null);
+    }
     return ListenableBuilder(
       listenable: Listenable.merge([updateService.latestInfo, updateService.hasUpdate]),
       builder: (context, _) {
@@ -189,6 +232,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
         );
       }
       final currentTab = _currentTab ?? order.first;
+      _opened.add(currentTab);
       // Bottom bar slots: the tabs with the voice entry mic (null) in the middle.
       final List<int?> slots = [...order.take(2), null, ...order.skip(2)];
       // Back on any main tab asks before leaving the app. Sheets, dialogs and inner screens are
@@ -213,34 +257,8 @@ class _DashboardState extends ConsumerState<Dashboard> {
           body: IndexedStack(
             index: currentTab,
             children: [
-              DashboardScreen(
-                api: widget.api,
-                onNavigateTab: (tabIndex) {
-                  if (tabIndex == 2) {
-                    _messagesKey.currentState?.reload();
-                  }
-                  setState(() => _currentTab = tabIndex);
-                },
-                onOpenAddCustomer: () => _openAddCustomer(context),
-                onOpenBulkAdd: () => openPage(
-                  () => BulkAddCustomersScreen(
-                    api: widget.api,
-                    initialDefaultLiters: ref.read(dashboardProvider).defaultLiters,
-                    initialDefaultPrice: ref.read(dashboardProvider).defaultPrice,
-                    existingCustomers: ref.read(dashboardProvider).customers,
-                    onSuccess: () async {
-                      await controller.loadCustomers();
-                      await controller.loadTodaySummary();
-                    },
-                  ),
-                ),
-              ),
-              _CustomersTab(
-                api: widget.api,
-                onAddCustomer: () => _openAddCustomer(context),
-              ),
-              WhatsAppMessagingScreen(key: _messagesKey, api: widget.api),
-              SettingsPage(api: widget.api),
+              for (var page = 0; page < navTabLabels.length; page++)
+                _opened.contains(page) ? _tab(page) : const SizedBox.shrink(),
             ],
           ),
           bottomNavigationBar: Container(
@@ -302,6 +320,18 @@ class _CustomersTabState extends ConsumerState<_CustomersTab> {
   final _search = TextEditingController();
   String _query = '';
 
+  // Customers sorted by number, worked out again only when the list itself changes (not per letter typed).
+  List<Map<String, dynamic>>? _sortedFrom;
+  List<Map<String, dynamic>> _sorted = const [];
+
+  List<Map<String, dynamic>> _sortedCustomers(List<Map<String, dynamic>> customers) {
+    if (!identical(customers, _sortedFrom)) {
+      _sortedFrom = customers;
+      _sorted = sortCustomersByNumber(customers);
+    }
+    return _sorted;
+  }
+
   DashboardNotifier get controller => ref.read(dashboardProvider.notifier);
 
   void _setQuery(String value) =>
@@ -322,24 +352,10 @@ class _CustomersTabState extends ConsumerState<_CustomersTab> {
           error: s.error,
         )));
     final query = _query;
-    final visible = dash.customers
-        .where((customer) => matchesCustomerSearch(customer, query))
-        .toList();
-
-    visible.sort((a, b) {
-      final rawNumA =
-          '${a['uniqueNumber'] ?? a['customerNumber'] ?? a['number'] ?? ''}'
-              .trim();
-      final rawNumB =
-          '${b['uniqueNumber'] ?? b['customerNumber'] ?? b['number'] ?? ''}'
-              .trim();
-      final numA =
-          int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-      final numB =
-          int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-      if (numA != numB) return numA.compareTo(numB);
-      return '${a['name']}'.compareTo('${b['name']}');
-    });
+    final matches = customerSearch(query);
+    final visible = query.isEmpty
+        ? _sortedCustomers(dash.customers)
+        : _sortedCustomers(dash.customers).where(matches).toList();
 
     return Scaffold(
       backgroundColor: const Color(0xfff1f5f9),

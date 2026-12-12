@@ -72,61 +72,11 @@ class _DailyCollectionScreenState extends ConsumerState<DailyCollectionScreen> {
       return true;
     }).toList();
 
-    String normalizeDigits(String s) {
-      const gujToEng = {
-        '૦': '0',
-        '૧': '1',
-        '૨': '2',
-        '૩': '3',
-        '૪': '4',
-        '૫': '5',
-        '૬': '6',
-        '૭': '7',
-        '૮': '8',
-        '૯': '9',
-        '०': '0',
-        '१': '1',
-        '२': '2',
-        '३': '3',
-        '४': '4',
-        '५': '5',
-        '६': '6',
-        '७': '7',
-        '८': '8',
-        '९': '9',
-      };
-      var res = s;
-      gujToEng.forEach((guj, eng) {
-        res = res.replaceAll(guj, eng);
-      });
-      return res;
-    }
-
-    final displayedItems = filteredByTab
-        .where(
-          (item) => matchesCustomerSearch(
-            item['customer'] as Map? ?? {},
-            _query,
-          ),
-        )
-        .toList();
-
-    displayedItems.sort((a, b) {
-      final custA = a['customer'] as Map? ?? {};
-      final custB = b['customer'] as Map? ?? {};
-      final rawNumA = normalizeDigits(
-        '${custA['uniqueNumber'] ?? custA['customerNumber'] ?? ''}'.trim(),
-      );
-      final rawNumB = normalizeDigits(
-        '${custB['uniqueNumber'] ?? custB['customerNumber'] ?? ''}'.trim(),
-      );
-      final numA =
-          int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-      final numB =
-          int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-      if (numA != numB) return numA.compareTo(numB);
-      return '${custA['name']}'.compareTo('${custB['name']}');
-    });
+    final matches = customerSearch(_query);
+    final displayedItems = sortCustomersByNumber(
+      filteredByTab.where((item) => matches(item['customer'] as Map? ?? const {})),
+      customerOf: (item) => item['customer'] as Map? ?? const {},
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xfff1f5f9),
