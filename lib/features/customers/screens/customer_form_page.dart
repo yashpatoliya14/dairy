@@ -4,7 +4,6 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
@@ -236,9 +235,7 @@ class _CreateCustomerPageState extends State<CreateCustomerPage> {
       backgroundColor: _brandDark,
       foregroundColor: Colors.white,
       elevation: 0,
-      title: AppHeaderTitle(
-        icon: LucideIcons.userPlus,
-        child: Text(
+      title: AppHeaderTitle(child: Text(
           T.t(isEdit ? 'Edit customer' : 'Add customer'),
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),

@@ -88,7 +88,7 @@ class _DailyCollectionScreenState extends ConsumerState<DailyCollectionScreen> {
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => closePage(),
         ),
-        title: AppHeaderTitle(icon: LucideIcons.clipboardCheck, child: Column(
+        title: AppHeaderTitle(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(

@@ -80,9 +80,7 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: AppHeaderTitle(
-        icon: LucideIcons.milk,
-        child: Text(
+      title: AppHeaderTitle(child: Text(
           T.t('Default milk & price'),
           style: const TextStyle(
             fontWeight: FontWeight.w700,

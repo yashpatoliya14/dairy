@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -35,6 +36,9 @@ class AuthPage extends ConsumerStatefulWidget {
 
 class _AuthPageState extends ConsumerState<AuthPage> {
   bool signup = false, busy = false;
+  // Google has its own spinner, on its own button (the Log in button keeps its label).
+  bool googleBusy = false;
+  bool get working => busy || googleBusy;
   bool obscurePassword = true;
   final formKey = GlobalKey<FormState>();
   final firstName = TextEditingController();
@@ -82,10 +86,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         );
         return;
       } else {
-        await widget.api.login(email.text.trim(), password.text);
+        final res = await widget.api.login(email.text.trim(), password.text);
         await widget.api.saveLastAccountEmail(email.text.trim());
+        await _openDashboard();
+        _welcomeBackIfRestored(res);
+        return;
       }
-      await _openDashboard();
     } catch (error) {
       final errStr = error.toString();
       if (errStr.contains('verify your email') ||
@@ -108,7 +114,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
   /// Google account picker, then the server signs in or creates the account (no email code needed).
   Future<void> continueWithGoogle() async {
-    setState(() => busy = true);
+    setState(() => googleBusy = true);
     try {
       final google = GoogleSignIn.instance;
       await google.initialize(serverClientId: googleWebClientId);
@@ -140,6 +146,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         }
       } else {
         await _openDashboard();
+        _welcomeBackIfRestored(res);
       }
     } on GoogleSignInException catch (e) {
       if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
@@ -148,7 +155,14 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     } catch (error) {
       if (mounted) _showMessage(error.toString());
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => googleBusy = false);
+    }
+  }
+
+  /// Signing in to an account deleted in the app restores it: say so once.
+  void _welcomeBackIfRestored(Map<String, dynamic> res) {
+    if (res['restored'] == true) {
+      showSnack(T.t('Welcome back'), T.t('Your account is active again.'));
     }
   }
 
@@ -251,37 +265,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                   const SizedBox(height: 12),
 
                   // Brand Hero Header
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xffecfdf5), Color(0xffd1fae5)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: const Color(0xffa7f3d0),
-                        width: 1.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xff059669)
-                              .withValues(alpha: 0.15),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        LucideIcons.milk,
-                        size: 38,
-                        color: Color(0xff15803d),
-                      ),
-                    ),
-                  ),
+                  const AppLogo(size: 76),
 
                   const SizedBox(height: 14),
 
@@ -392,7 +376,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               ),
                             ],
                             selected: {signup},
-                            onSelectionChanged: busy
+                            onSelectionChanged: working
                                 ? null
                                 : (selection) =>
                                       setState(() => signup = selection.first),
@@ -669,7 +653,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                   foregroundColor: const Color(0xff166534),
                                   visualDensity: VisualDensity.compact,
                                 ),
-                                onPressed: busy
+                                onPressed: working
                                     ? null
                                     : () => openPage(
                                         () => ForgotPasswordPage(
@@ -696,7 +680,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
                           // Submit Button
                           FilledButton(
-                            onPressed: busy ? null : submit,
+                            onPressed: working ? null : submit,
                             style: FilledButton.styleFrom(
                               backgroundColor: const Color(0xff166534),
                               foregroundColor: Colors.white,
@@ -752,34 +736,50 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            OutlinedButton.icon(
-                              onPressed: busy ? null : continueWithGoogle,
+                            // Google's own button style: white, grey outline, the four-colour G.
+                            OutlinedButton(
+                              onPressed: working ? null : continueWithGoogle,
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xff1f2937),
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xff1f1f1f),
+                                disabledForegroundColor: const Color(0xff1f1f1f),
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 13,
+                                  horizontal: 16,
                                 ),
                                 side: const BorderSide(
-                                  color: Color(0xffd1d5db),
+                                  color: Color(0xff747775),
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              icon: const Text(
-                                'G',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xff4285f4),
-                                ),
-                              ),
-                              label: Text(
-                                T.t('Continue with Google'),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: googleBusy
+                                        ? const CircularProgressIndicator(
+                                            strokeWidth: 2.2,
+                                            color: Color(0xff4285f4),
+                                          )
+                                        : SvgPicture.asset('assets/google_g.svg'),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: Text(
+                                      T.t(googleBusy ? 'Signing in...' : 'Continue with Google'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -808,12 +808,14 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                             color: Color(0xff166534),
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            T.t('Need help? Contact Support'),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xff166534),
+                          Flexible(
+                            child: Text(
+                              T.t('Need help? Contact Support'),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xff166534),
+                              ),
                             ),
                           ),
                         ],

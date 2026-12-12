@@ -1085,7 +1085,7 @@ class _MonthlyMilkCardScreenState extends State<MonthlyMilkCardScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: AppHeaderTitle(icon: LucideIcons.calendarDays, child: Column(
+          title: AppHeaderTitle(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(

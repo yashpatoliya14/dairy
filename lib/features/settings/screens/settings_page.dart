@@ -10,7 +10,6 @@ import 'package:dairy/app/nav_order.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
-import 'package:dairy/core/services/whatsapp_app.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/services/notification_service.dart';
@@ -176,9 +175,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: AppHeaderTitle(
-        icon: LucideIcons.settings,
-        child: Text(
+      title: AppHeaderTitle(child: Text(
           T.t('Settings'),
           style: const TextStyle(
             fontWeight: FontWeight.w700,
@@ -418,38 +415,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 onTap: () =>
                     openPage(() => ChangePasswordPage(api: widget.api)),
               ),
-              const Divider(
-                height: 1,
-                indent: 54,
-                endIndent: 14,
-                color: Color(0xfff1f5f9),
-              ),
-              SettingsListTile(
-                icon: LucideIcons.messageCircle,
-                iconBg: const Color(0xffdcfce7),
-                iconColor: const Color(0xff16a34a),
-                title: T.t('WhatsApp app'),
-                subtitle: T.t(
-                  'WhatsApp or WhatsApp Business, for Open in WhatsApp',
-                ),
-                onTap: () async {
-                  final apps = await installedWhatsApps();
-                  if (!context.mounted) return;
-                  if (apps.length < 2) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          apps.isEmpty
-                              ? T.t('WhatsApp is not installed on this phone.')
-                              : '${T.t('Only this app is installed')}: ${whatsAppNames[apps.first]}',
-                        ),
-                      ),
-                    );
-                    return;
-                  }
-                  await chooseWhatsApp(context, apps);
-                },
-              ),
             ],
           ),
         ),
@@ -585,7 +550,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               child: Column(
                 children: [
                   Text(
-                    'Dairy Desk • v${AppUpdateService.currentVersion} (Build ${AppUpdateService.currentBuildNumber})',
+                    'Dairy Desk • v${AppUpdateService.currentVersion}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

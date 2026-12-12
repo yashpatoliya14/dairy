@@ -65,7 +65,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> with Resume
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: AppHeaderTitle(icon: LucideIcons.receipt, title: T.t('Payment history')),
+      title: AppHeaderTitle(title: T.t('Payment history')),
     ),
     body: RefreshIndicator(color: AppColors.brand, onRefresh: _reload, child: _body()),
   );

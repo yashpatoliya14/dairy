@@ -164,9 +164,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
     return Scaffold(
       backgroundColor: const Color(0xfff1f5f9),
       appBar: AppBar(
-        title: AppHeaderTitle(
-          icon: LucideIcons.user,
-          child: Text(
+        title: AppHeaderTitle(child: Text(
             T.t('Customer details'),
             style: const TextStyle(
               fontWeight: FontWeight.bold,
@@ -176,13 +174,6 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
         ),
         backgroundColor: const Color(0xff1b4d36),
         iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          IconButton(
-            tooltip: T.t('Delete customer'),
-            onPressed: _deleteCustomer,
-            icon: const Icon(LucideIcons.trash2, color: Color(0xfff87171)),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: _refreshCustomerDetails,
@@ -565,6 +556,49 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage>
                     api: widget.api,
                     customer: _customer,
                   ),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              Card(
+                color: const Color(0xfffef2f2),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: Color(0xfffecaca)),
+                ),
+                child: ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  leading: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xffdc2626),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      LucideIcons.trash2,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                  title: Text(
+                    T.t('Delete customer'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xffb91c1c),
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios,
+                    size: 13,
+                    color: Color(0xffb91c1c),
+                  ),
+                  onTap: _deleteCustomer,
                 ),
               ),
               const SizedBox(height: 12),

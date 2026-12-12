@@ -82,19 +82,19 @@ void main() {
     expect(find.text('Contact'), findsOneWidget);
   });
 
-  testWidgets('AppHeaderTitle shows the icon badge and title without overflow on a small phone', (tester) async {
+  testWidgets('AppHeaderTitle shows the app logo and title without overflow on a small phone', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         appBar: AppBar(
-          title: const AppHeaderTitle(icon: Icons.people, title: 'A very long dairy name that does not fit at all'),
+          title: const AppHeaderTitle(title: 'A very long dairy name that does not fit at all'),
           actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.refresh))],
         ),
       ),
     ));
-    expect(find.byIcon(Icons.people), findsOneWidget);
+    expect(find.byType(AppLogo), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -324,7 +324,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
             : _api.cachedPlanQuote(_selection);
     return Scaffold(
       backgroundColor: _page,
-      appBar: AppBar(title: AppHeaderTitle(icon: LucideIcons.crown, child: Text(T.t('Choose a plan')))),
+      appBar: AppBar(title: AppHeaderTitle(child: Text(T.t('Choose a plan')))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
@@ -619,7 +619,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
     return Scaffold(
       backgroundColor: _page,
       appBar: AppBar(
-        title: AppHeaderTitle(icon: LucideIcons.messageSquarePlus, child: Text(T.t('WhatsApp messages'))),
+        title: AppHeaderTitle(child: Text(T.t('WhatsApp messages'))),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

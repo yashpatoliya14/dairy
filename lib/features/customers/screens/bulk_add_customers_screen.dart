@@ -472,7 +472,7 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
     return Scaffold(
       backgroundColor: const Color(0xfff8fafc),
       appBar: AppBar(
-        title: AppHeaderTitle(icon: LucideIcons.upload, child: Text(
+        title: AppHeaderTitle(child: Text(
           T.t('Bulk Milk Card Upload'),
           style: const TextStyle(fontWeight: FontWeight.w700),
         )),

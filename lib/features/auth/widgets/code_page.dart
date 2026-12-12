@@ -32,7 +32,7 @@ class CodePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: AppHeaderTitle(icon: LucideIcons.shieldCheck, child: Text(title)),
+      title: AppHeaderTitle(child: Text(title)),
     ),
     body: ListView(
       padding: pagePadding(context),

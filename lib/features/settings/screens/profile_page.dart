@@ -14,6 +14,8 @@ import 'package:dairy/core/utils/phone.dart';
 import 'package:dairy/features/customers/widgets/detail_row.dart';
 import 'package:dairy/ui/settings_tile.dart';
 import 'package:dairy/features/settings/screens/change_password_page.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/features/auth/screens/auth_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.api});
@@ -30,6 +32,31 @@ class _ProfilePageState extends State<ProfilePage> {
   void initState() {
     super.initState();
     _loadProfile();
+  }
+
+  Future<void> _deleteAccount() async {
+    final ok = await showAppConfirm(
+      context,
+      title: T.t('Delete account?'),
+      message: T.t(
+        'Your account will be turned off and you will be logged out. Your customers and entries are kept: sign in again any time to restore your account.',
+      ),
+      icon: LucideIcons.userX,
+      danger: true,
+      cancelLabel: T.t('Cancel'),
+      confirmLabel: T.t('Delete account'),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.deleteAccount();
+    } catch (e) {
+      showSnack(T.t('Error'), '${T.t('Could not delete account')}: $e');
+      return;
+    }
+    await widget.api.logout();
+    await DashboardNotifier.clearCache();
+    appContainer.invalidate(dashboardProvider);
+    replaceAllPages(() => AuthPage(api: widget.api));
   }
 
   void _loadProfile() {
@@ -223,9 +250,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xfff1f5f9),
     appBar: AppBar(
-      title: AppHeaderTitle(
-        icon: LucideIcons.store,
-        child: Text(T.t('Distributor Profile')),
+      title: AppHeaderTitle(child: Text(T.t('Distributor Profile')),
       ),
       actions: [
         IconButton(
@@ -591,10 +616,26 @@ class _ProfilePageState extends State<ProfilePage> {
                     iconBg: const Color(0xffccfbf1),
                     iconColor: const Color(0xff0f766e),
                     label: T.t('Application Version'),
-                    value:
-                        'v${AppUpdateService.currentVersion} (Build ${AppUpdateService.currentBuildNumber})',
+                    value: 'v${AppUpdateService.currentVersion}',
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xfffee2e2)),
+              ),
+              color: Colors.white,
+              child: SettingsListTile(
+                icon: LucideIcons.userX,
+                iconBg: const Color(0xfffee2e2),
+                iconColor: const Color(0xffdc2626),
+                title: T.t('Delete account'),
+                titleColor: const Color(0xffdc2626),
+                subtitle: T.t('Sign in again any time to restore it'),
+                onTap: _deleteAccount,
               ),
             ),
           ],

@@ -947,7 +947,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
         automaticallyImplyLeading: false,
         backgroundColor: const Color(0xff1b4d36),
         elevation: 0,
-        title: AppHeaderTitle(icon: LucideIcons.messageCircle, child: Column(
+        title: AppHeaderTitle(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

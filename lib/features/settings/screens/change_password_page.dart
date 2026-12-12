@@ -66,9 +66,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       backgroundColor: const Color(0xff1b4d36),
       foregroundColor: Colors.white,
       elevation: 0,
-      title: AppHeaderTitle(
-        icon: LucideIcons.lock,
-        child: Text(
+      title: AppHeaderTitle(child: Text(
           T.t('Change password'),
           style: const TextStyle(
             fontWeight: FontWeight.w700,

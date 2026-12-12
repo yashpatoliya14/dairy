@@ -145,11 +145,8 @@ class ApiService {
 
   /// Signs in with a Google ID token. A new email gets needsSetup + setupToken and no session yet.
   Future<Map<String, dynamic>> googleLogin(String idToken) {
-    return _authenticate(
-      '/auth/google',
-      {'idToken': idToken},
-      loaderMessage: 'Logging in...',
-    );
+    // The Google button shows its own spinner.
+    return _authenticate('/auth/google', {'idToken': idToken}, showLoader: false);
   }
 
   /// Creates the Google account from its setup page, then signs in.
@@ -408,6 +405,11 @@ class ApiService {
       showLoader: true,
       loaderMessage: 'Updating password...',
     );
+  }
+
+  /// Soft delete: the server keeps everything, and signing in again restores the account.
+  Future<void> deleteAccount() async {
+    await _send('DELETE', '/auth/account', showLoader: true, loaderMessage: 'Deleting account...');
   }
 
   Future<Map<String, dynamic>> updateSettings({
@@ -915,13 +917,14 @@ class ApiService {
     String path,
     Map<String, dynamic> body, {
     String? loaderMessage,
+    bool showLoader = true,
   }) async {
     final response = await _send(
       'POST',
       path,
       body: body,
       includeAuth: false,
-      showLoader: true,
+      showLoader: showLoader,
       loaderMessage: loaderMessage,
     );
     final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);

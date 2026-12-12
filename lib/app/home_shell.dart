@@ -257,12 +257,17 @@ class _DashboardState extends ConsumerState<Dashboard> {
       _opened.add(currentTab);
       // Bottom bar slots: the tabs with the voice entry mic (null) in the middle.
       final List<int?> slots = [...order.take(2), null, ...order.skip(2)];
-      // Back on any main tab asks before leaving the app. Sheets, dialogs and inner screens are
+      // Back on Home asks before leaving the app (another tab goes Home first). Sheets, dialogs and inner screens are
       // routes above this one, so Back closes them first as usual.
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) async {
           if (didPop) return;
+          // Back on another tab goes Home first; only Back on Home asks to leave.
+          if (currentTab != 0) {
+            setState(() => _currentTab = 0);
+            return;
+          }
           final exit = await showAppConfirm(
             context,
             title: T.t('Exit Dairy Desk?'),
@@ -385,7 +390,6 @@ class _CustomersTabState extends ConsumerState<_CustomersTab> {
   Widget build(BuildContext context) {
     final dash = ref.watch(dashboardProvider.select((s) => (
           customers: s.customers,
-          dairyName: s.dairyName,
           loading: s.loading,
           error: s.error,
         )));
@@ -400,16 +404,12 @@ class _CustomersTabState extends ConsumerState<_CustomersTab> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         backgroundColor: const Color(0xff1b4d36),
-        title: AppHeaderTitle(
-          icon: LucideIcons.users,
-          child: Column(
+        title: AppHeaderTitle(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                dash.dairyName.isEmpty
-                    ? T.t('Dairy Desk')
-                    : dash.dairyName,
+                T.t('Customers'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.spaceGrotesk(

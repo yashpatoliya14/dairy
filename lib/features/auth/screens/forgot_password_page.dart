@@ -59,9 +59,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: AppHeaderTitle(
-        icon: LucideIcons.keyRound,
-        child: Text(T.t('Forgot password')),
+      title: AppHeaderTitle(child: Text(T.t('Forgot password')),
       ),
     ),
     body: Form(

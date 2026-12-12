@@ -237,7 +237,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Back on a main tab asks before leaving: Stay keeps the app, Exit closes it', (tester) async {
+  testWidgets('Back on another tab goes Home first; Back on Home asks before leaving', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
@@ -251,8 +251,14 @@ void main() {
     // The user's case: on the Customers tab.
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
     await _settle(tester);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
 
-    await tester.binding.handlePopRoute(); // phone Back button
+    await tester.binding.handlePopRoute(); // phone Back button: to Home, no dialog
+    await tester.pumpAndSettle();
+    expect(find.text('Exit Dairy Desk?'), findsNothing);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+
+    await tester.binding.handlePopRoute(); // Back on Home asks
     await tester.pumpAndSettle();
     expect(find.text('Exit Dairy Desk?'), findsOneWidget);
     await tester.tap(find.text('Stay'));

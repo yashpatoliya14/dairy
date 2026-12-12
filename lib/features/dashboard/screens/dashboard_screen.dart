@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:dairy/ui/app_header.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -76,22 +76,7 @@ class DashboardScreen extends ConsumerWidget {
         toolbarHeight: 64,
         title: Row(
           children: [
-            // The app's own logo, the same mark as the launcher icon.
-            ExcludeSemantics(
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.5),
-                  boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10.5),
-                  child: SvgPicture.asset('assets/dairy_management_icon.svg', fit: BoxFit.cover),
-                ),
-              ),
-            ),
+            const AppLogo(),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

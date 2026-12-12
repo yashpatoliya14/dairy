@@ -118,7 +118,7 @@ class _MonthlyEntriesScreenState extends ConsumerState<MonthlyEntriesScreen> wit
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
-        title: AppHeaderTitle(icon: LucideIcons.receipt, child: Text(
+        title: AppHeaderTitle(child: Text(
           _monthLabel(
             m.selectedMonth,
             m.selectedYear,

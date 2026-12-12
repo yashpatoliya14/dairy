@@ -111,9 +111,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: AppHeaderTitle(
-        icon: LucideIcons.keyRound,
-        child: Text(T.t('Reset password')),
+      title: AppHeaderTitle(child: Text(T.t('Reset password')),
       ),
     ),
     body: Form(
