@@ -130,7 +130,10 @@ class PlanDetailsCard extends ConsumerWidget {
       if (status == 'trial' && trialEnds != null)
         '${daysLeft! <= 1 ? T.t('Last day') : '$daysLeft ${T.t('days left')}'}'
             ' · ${T.t('Free till')} ${_date(trialEnds)}',
-      if (status == 'expired' && hadPlan && renews != null)
+      // Messages already received never expire: they can still be sent after the plan or trial ends.
+      if (status == 'expired' && quota > used)
+        '${quota - used} ${T.t('messages left')}. ${T.t('You can still send them. Renew to get more.')}'
+      else if (status == 'expired' && hadPlan && renews != null)
         '${T.t('Plan ended on')} ${_date(renews)}. ${T.t('Renew to start WhatsApp messages again.')}'
       else if (status == 'expired')
         T.t('WhatsApp messages are paused. Choose a plan to start again.'),

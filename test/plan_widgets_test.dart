@@ -77,6 +77,15 @@ void main() {
     });
   }
 
+  testWidgets('an ended plan with messages left says they can still be sent', (tester) async {
+    controller.setPlan({'status': 'expired', 'tier': 'standard', 'quota': 200, 'used': 80, 'features': features});
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey,
+        theme: testAppTheme(),
+        home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
+    expect(find.textContaining('120 messages left. You can still send them'), findsOneWidget);
+    expect(find.textContaining('Renew to start WhatsApp messages again'), findsNothing);
+  });
+
   testWidgets('plans screen opens on the current plan and shows the quote', (tester) async {
     smallPhone(tester);
     controller.setPlan({'status': 'active', 'tier': 'standard', 'periodMonths': 12, 'features': features});

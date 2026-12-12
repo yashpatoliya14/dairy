@@ -841,6 +841,7 @@ class T {
       'Could not delete account': 'खाता नहीं हटा सके',
       'Your account is active again.': 'आपका खाता फिर से चालू है।',
       'Signing in...': 'साइन इन हो रहा है...',
+      'You can still send them. Renew to get more.': 'आप इन्हें अभी भी भेज सकते हैं। और पाने के लिए रिन्यू करें।',
       'Delete customer': 'ग्राहक हटाएँ',
     },
     'gu': {
@@ -1643,6 +1644,7 @@ class T {
       'Could not delete account': 'ખાતું કાઢી ન શક્યા',
       'Your account is active again.': 'તમારું ખાતું ફરી ચાલુ છે.',
       'Signing in...': 'સાઇન ઇન થઈ રહ્યું છે...',
+      'You can still send them. Renew to get more.': 'તમે હજી પણ તે મોકલી શકો છો. વધુ મેળવવા રિન્યૂ કરો.',
       'Delete customer': 'ગ્રાહક કાઢી નાખો',
     },
   };
