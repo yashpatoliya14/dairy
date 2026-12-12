@@ -2486,20 +2486,20 @@ class _DashboardState extends State<Dashboard> {
             ),
             header: [
               Container(
-                height: 36,
+                height: 44,
                 margin: const EdgeInsets.only(bottom: 10),
                 child: TextField(
                   textInputAction: TextInputAction.search,
                   onChanged: controller.setSearch,
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: 14),
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 0,
                     ),
                     hintText: T.t('Search by name or customer number'),
-                    hintStyle: const TextStyle(fontSize: 12),
-                    prefixIcon: const Icon(LucideIcons.search, size: 16),
+                    hintStyle: const TextStyle(fontSize: 13),
+                    prefixIcon: const Icon(LucideIcons.search, size: 18),
                     suffixIcon: controller.searchQuery.value.isNotEmpty
                         ? IconButton(
                             tooltip: T.t('Clear search'),
@@ -2571,6 +2571,11 @@ String formatDisplayPhoneNumber(String? raw) {
   }
   return cleaned.startsWith('+') ? cleaned : '+91 $cleaned';
 }
+
+/// 2 -> "2", 2.5 -> "2.5", 2.25 -> "2.25".
+String _formatLiters(double v) => v
+    .toStringAsFixed(2)
+    .replaceFirst(RegExp(r'\.?0+$'), '');
 
 class _CustomerTile extends StatelessWidget {
   const _CustomerTile({
@@ -2709,6 +2714,9 @@ class _CustomerTile extends StatelessWidget {
     final channel = '${customer['notificationChannel'] ?? 'whatsapp'}'
         .toLowerCase();
     final isWhatsApp = channel == 'whatsapp';
+    final hasToday =
+        customer['hasTodayEntry'] == true && customer['todayLiters'] != null;
+    final todayLiters = _asDouble(customer['todayLiters']);
 
     final double netDue =
         double.tryParse('${customer['netBalanceDue'] ?? 0}') ?? 0.0;
@@ -2821,7 +2829,8 @@ class _CustomerTile extends StatelessWidget {
           // Distributors are in a hurry: anywhere on the row records today's milk. Details has its own button.
           onTap: () => _addMilk(context),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            // Less bottom padding: the footer buttons' padded touch area adds the rest.
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 5),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3038,14 +3047,19 @@ class _CustomerTile extends StatelessWidget {
                   ],
                 ),
 
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xfff1f5f9),
+                ),
 
-                // Bottom Row: Balance status on left, buttons on right (on their own line when narrow)
+                // Footer: balance on the left, compact actions on the right (own line when narrow).
+                // Buttons look 34 dp tall but keep a 48 dp touch area (tapTargetSize.padded).
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
-                  runSpacing: 8,
                   children: [
                     buildBalanceTag(),
                     Row(
@@ -3053,65 +3067,73 @@ class _CustomerTile extends StatelessWidget {
                       children: [
                         // Small phones: icon only (with its name as tooltip), so the Entry button keeps its room.
                         if (MediaQuery.sizeOf(context).width < 360)
-                          IconButton.outlined(
+                          IconButton(
                             onPressed: _openDetails,
                             tooltip: T.t('Details'),
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
                             style: IconButton.styleFrom(
-                              foregroundColor: const Color(0xff1b4d36),
-                              side: const BorderSide(color: Color(0xffcbd5e1)),
+                              foregroundColor: const Color(0xff475569),
+                              minimumSize: const Size(34, 34),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.padded,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            icon: const Icon(LucideIcons.user, size: 18),
-                          )
-                        else
-                          OutlinedButton.icon(
-                            onPressed: _openDetails,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              foregroundColor: const Color(0xff1b4d36),
-                              side: const BorderSide(color: Color(0xffcbd5e1)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             icon: const Icon(LucideIcons.user, size: 16),
-                            label: Text(
-                              T.t('Details'),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                          )
+                        else
+                          TextButton.icon(
+                            onPressed: _openDetails,
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xff475569),
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                              visualDensity: VisualDensity.standard,
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
+                            icon: const Icon(LucideIcons.user, size: 15),
+                            label: Text(T.t('Details')),
                           ),
-                        const SizedBox(width: 8),
-                        // Save Milk Entry Button (48 dp tall)
+                        const SizedBox(width: 4),
+                        // Today's milk: a quiet "✓ 2.5 L" once saved, otherwise the primary Entry action.
                         FilledButton.icon(
                           onPressed: () => _addMilk(context),
                           style: FilledButton.styleFrom(
-                            minimumSize: const Size(96, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            backgroundColor: const Color(0xff2d7a55),
-                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            visualDensity: VisualDensity.standard,
+                            elevation: 0,
+                            backgroundColor: hasToday
+                                ? const Color(0xffe8f3ec)
+                                : const Color(0xff2d7a55),
+                            foregroundColor: hasToday
+                                ? const Color(0xff1b4d36)
+                                : Colors.white,
+                            textStyle: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.1,
+                            ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                          icon: const Icon(LucideIcons.circlePlus, size: 18),
+                          icon: Icon(
+                            hasToday ? LucideIcons.check : LucideIcons.plus,
+                            size: 15,
+                          ),
                           label: Text(
-                            T.t('Entry'),
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            hasToday ? '${_formatLiters(todayLiters)} L' : T.t('Entry'),
                           ),
                         ),
                       ],

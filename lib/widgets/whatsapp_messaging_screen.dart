@@ -1062,15 +1062,15 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
               children: [
                 Expanded(
                   child: SizedBox(
-                    height: 36,
+                    height: 44,
                     child: TextField(textInputAction: TextInputAction.search, 
                       onChanged: (v) => setState(() => _searchQuery = v),
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
                         hintText: T.t('Search by name or mobile number'),
-                        hintStyle: const TextStyle(fontSize: 12),
-                        prefixIcon: const Icon(LucideIcons.search, size: 16),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                        hintStyle: const TextStyle(fontSize: 13),
+                        prefixIcon: const Icon(LucideIcons.search, size: 18),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                           borderSide: const BorderSide(color: Color(0xffe2e8f0)),
@@ -1101,8 +1101,8 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                   },
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: _selectionMode ? const Color(0xff1b4d36) : Colors.white,
                       borderRadius: BorderRadius.circular(10),
@@ -1272,41 +1272,74 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                 ),
               ),
 
-            // Selection bar: select all + send, always on top of the list so everyone is one tap away.
-            if (visibleIds.isNotEmpty)
+            // Selection bar: shown only while Select is on.
+            if (_selectionMode && visibleIds.isNotEmpty)
               Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xfff0fdf4),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xff86efac)),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xffbbf7d0)),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x14166534), blurRadius: 10, offset: Offset(0, 3)),
+                  ],
                 ),
                 child: Row(
                   children: [
-                    Checkbox(
-                      value: allSelected,
-                      activeColor: const Color(0xff2d7a55),
-                      onChanged: (v) => setState(() {
-                        if (v == true) {
-                          _selectionMode = true;
-                          _selectedCustomerIds.addAll(visibleIds);
-                        } else {
-                          _selectedCustomerIds.clear();
-                        }
-                      }),
-                    ),
                     Expanded(
-                      child: Text(
-                        T.t('Select all'),
-                        maxLines: 2,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          color: Color(0xff14532d),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(() {
+                          if (allSelected) {
+                            _selectedCustomerIds.clear();
+                          } else {
+                            _selectedCustomerIds.addAll(visibleIds);
+                          }
+                        }),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: allSelected,
+                              activeColor: const Color(0xff2d7a55),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                              onChanged: (v) => setState(() {
+                                if (v == true) {
+                                  _selectedCustomerIds.addAll(visibleIds);
+                                } else {
+                                  _selectedCustomerIds.clear();
+                                }
+                              }),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    T.t('Select all'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                      color: Color(0xff14532d),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${selectedItems.length} / ${visibleIds.length} ${T.t('selected')}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, color: Color(0xff64748b)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     FilledButton.icon(
                       onPressed: selectedItems.isEmpty || _bulkSending
                           ? null
@@ -1322,8 +1355,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
                         backgroundColor: const Color(0xff2d7a55),
                         foregroundColor: Colors.white,
                         disabledBackgroundColor: Colors.grey.shade300,
-                        minimumSize: const Size(0, 36),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ],
