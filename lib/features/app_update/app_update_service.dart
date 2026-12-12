@@ -90,8 +90,8 @@ class AppUpdateService {
   final ApiService api;
 
   // The client installed version and build number
-  static const String currentVersion = '1.1.43';
-  static const int currentBuildNumber = 105;
+  static const String currentVersion = '1.1.44';
+  static const int currentBuildNumber = 106;
 
   /// Play Store build: updates go through Play, never an in-app APK install (Play policy).
   static const bool isPlayStore = bool.fromEnvironment('PLAY_STORE');

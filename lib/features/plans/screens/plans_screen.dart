@@ -932,158 +932,197 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
     Widget? extra,
   }) {
     final selected = _tier == tier;
-    final current = _currentTier == tier;
+    // Current only on the billing period the plan was bought for: a monthly Starter is not the yearly one.
+    final current = _currentTier == tier && (_plan['periodMonths'] == 12) == _yearly;
+    final (icon, colors) = switch (tier) {
+      'starter' => (LucideIcons.sprout, const [Color(0xff34d399), Color(0xff059669)]),
+      'standard' => (LucideIcons.rocket, const [Color(0xff2d7a55), Color(0xff0f766e)]),
+      _ => (LucideIcons.building2, const [Color(0xff6366f1), Color(0xff4338ca)]),
+    };
     return _Entrance(
       order: const {'starter': 0, 'standard': 1, 'custom': 2}[tier] ?? 0,
       child: Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      // The picked plan lifts slightly; the others settle back.
-      child: AnimatedScale(
-      scale: selected ? 1.0 : 0.98,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutBack,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? _green : _line, width: selected ? 2 : 1),
-          boxShadow: [
-            selected
-                ? const BoxShadow(color: Color(0x262d7a55), blurRadius: 18, offset: Offset(0, 6))
-                : const BoxShadow(color: Color(0x0d000000), blurRadius: 6, offset: Offset(0, 2)),
-          ],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => _change(() => _tier = tier),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        padding: const EdgeInsets.only(bottom: 14),
+        // The picked plan lifts slightly; the others settle back.
+        child: AnimatedScale(
+          scale: selected ? 1.0 : 0.98,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutBack,
+          // Gradient ring when picked: the outer box is the border, the inner one the card.
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            padding: EdgeInsets.all(selected ? 2 : 1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: selected ? [colors[0], colors[1]] : const [_line, _line],
+              ),
+              boxShadow: [
+                selected
+                    ? BoxShadow(color: colors[1].withValues(alpha: 0.22), blurRadius: 22, offset: const Offset(0, 8))
+                    : const BoxShadow(color: Color(0x0a000000), blurRadius: 8, offset: Offset(0, 2)),
+              ],
+            ),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(selected ? 20 : 21),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _change(() => _tier = tier),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(padding: const EdgeInsets.only(top: 2), child: _RadioDot(on: selected)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(T.t(_tierName(tier)),
-                                    style: const TextStyle(
-                                        fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
-                                if (current) _Tag(T.t('Current plan'), filled: false, icon: LucideIcons.badgeCheck),
-                                if (tag != null && !current) _Tag(tag, icon: LucideIcons.star),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(subtitle, style: const TextStyle(fontSize: 13, color: _muted)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 112),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (pricePrefix != null)
-                              Text(pricePrefix, style: const TextStyle(fontSize: 11, color: _muted)),
-                            // Yearly: a "10% off" badge over the struck yearly list price.
-                            _Swap(
-                              child: strikePrice == null
-                                  ? const SizedBox.shrink(key: ValueKey('no-badge'))
-                                  : Container(
-                                      key: const ValueKey('badge'),
-                                      margin: const EdgeInsets.only(bottom: 2),
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xffe0782a),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(T.t('10% off'),
-                                          style: const TextStyle(
-                                              color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
-                                    ),
-                            ),
-                            // Monthly <-> yearly prices slide and fade instead of jumping.
-                            _Swap(
-                              child: strikePrice == null
-                                  ? const SizedBox.shrink(key: ValueKey('no-strike'))
-                                  : Text(strikePrice,
-                                      key: ValueKey('strike$strikePrice'),
-                                      style: const TextStyle(
-                                          fontSize: 13,
-                                          color: _muted,
-                                          decoration: TextDecoration.lineThrough,
-                                          decorationColor: _muted)),
-                            ),
-                            _Swap(
-                              child: Text(price,
-                                  key: ValueKey('price$price'),
-                                  style: const TextStyle(
-                                      fontSize: 22, fontWeight: FontWeight.w800, color: _green, height: 1.1)),
-                            ),
-                            Text(unit,
-                                textAlign: TextAlign.end,
-                                style: const TextStyle(fontSize: 11, color: _muted)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  for (final (text, on) in points)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 34, bottom: 7),
-                      child: Row(
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            width: 18,
-                            height: 18,
-                            margin: const EdgeInsets.only(top: 1),
+                            width: 42,
+                            height: 42,
                             decoration: BoxDecoration(
-                              color: on ? const Color(0xffe3f2e8) : const Color(0xfff1f5f9),
-                              shape: BoxShape.circle,
+                              borderRadius: BorderRadius.circular(13),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: colors,
+                              ),
+                              boxShadow: [
+                                BoxShadow(color: colors[1].withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4)),
+                              ],
                             ),
-                            child: Icon(on ? LucideIcons.check : LucideIcons.x,
-                                size: 12, color: on ? _green : const Color(0xff94a3b8)),
+                            child: Icon(icon, size: 21, color: Colors.white),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: Text(text,
-                                style: TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.3,
-                                    color: on ? _ink2 : const Color(0xff94a3b8))),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(T.t(_tierName(tier)),
+                                        style: const TextStyle(
+                                            fontSize: 17, fontWeight: FontWeight.w800, color: _ink, letterSpacing: -0.2)),
+                                    if (current) _Tag(T.t('Current plan'), filled: false, icon: LucideIcons.badgeCheck),
+                                    if (tag != null && !current) _Tag(tag, icon: LucideIcons.sparkles),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(subtitle, style: const TextStyle(fontSize: 13, color: _muted)),
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
+                          _RadioDot(on: selected),
                         ],
                       ),
-                    ),
-                  // Options of the selected plan open and close smoothly.
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: extra ?? const SizedBox(width: double.infinity),
+                      const SizedBox(height: 14),
+                      // Price panel: amount and period on the left, yearly saving on the right.
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                        decoration: BoxDecoration(
+                          color: selected ? _tint : const Color(0xfff8fafc),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (pricePrefix != null)
+                                    Text(pricePrefix, style: const TextStyle(fontSize: 11, color: _muted)),
+                                  // Monthly <-> yearly prices slide and fade instead of jumping.
+                                  _Swap(
+                                    child: Text(price,
+                                        key: ValueKey('price$price'),
+                                        style: TextStyle(
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.w800,
+                                            color: selected ? colors[1] : _ink,
+                                            letterSpacing: -0.5,
+                                            height: 1.1)),
+                                  ),
+                                  Text(unit, style: const TextStyle(fontSize: 12, color: _muted)),
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                // Yearly: a "10% off" badge over the struck yearly list price.
+                                _Swap(
+                                  child: strikePrice == null
+                                      ? const SizedBox.shrink(key: ValueKey('no-badge'))
+                                      : Container(
+                                          key: const ValueKey('badge'),
+                                          margin: const EdgeInsets.only(bottom: 3),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            gradient: const LinearGradient(colors: [Color(0xfff59e0b), Color(0xffea580c)]),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child: Text(T.t('10% off'),
+                                              style: const TextStyle(
+                                                  color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                                        ),
+                                ),
+                                _Swap(
+                                  child: strikePrice == null
+                                      ? const SizedBox.shrink(key: ValueKey('no-strike'))
+                                      : Text(strikePrice,
+                                          key: ValueKey('strike$strikePrice'),
+                                          style: const TextStyle(
+                                              fontSize: 13,
+                                              color: _muted,
+                                              decoration: TextDecoration.lineThrough,
+                                              decorationColor: _muted)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      for (final (text, on) in points)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(on ? LucideIcons.circleCheck : LucideIcons.circleX,
+                                  size: 17, color: on ? colors[1] : const Color(0xff94a3b8)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(text,
+                                    style: TextStyle(
+                                        fontSize: 13.5,
+                                        height: 1.3,
+                                        color: on ? _ink2 : const Color(0xff94a3b8))),
+                              ),
+                            ],
+                          ),
+                        ),
+                      // Options of the selected plan open and close smoothly.
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: extra ?? const SizedBox(width: double.infinity),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-      ),
       ),
     );
   }
@@ -1120,7 +1159,8 @@ class _Tag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: filled ? _green : const Color(0xffe8f5e9),
+          color: filled ? null : const Color(0xffe8f5e9),
+          gradient: filled ? const LinearGradient(colors: [Color(0xff2d7a55), Color(0xff0f766e)]) : null,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(

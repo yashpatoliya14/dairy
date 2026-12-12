@@ -93,6 +93,22 @@ void main() {
     expect(find.textContaining('You save'), findsNothing);
   });
 
+  testWidgets('a monthly Starter plan is "Current plan" only on the Monthly tab', (tester) async {
+    smallPhone(tester);
+    controller.setPlan({'status': 'active', 'tier': 'starter', 'periodMonths': 1, 'features': features});
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: const PlansScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Current plan'), findsOneWidget);
+
+    await tester.tap(find.text('Yearly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current plan'), findsNothing);
+
+    await tester.tap(find.text('Monthly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current plan'), findsOneWidget);
+  });
+
   testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
     await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Scaffold(body: const PlanDetailsCard()))));
     expect(find.byType(PlanSkeleton), findsOneWidget);
