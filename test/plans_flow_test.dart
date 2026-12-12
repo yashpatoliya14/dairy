@@ -67,12 +67,12 @@ void main() {
     controller = appContainer.read(dashboardProvider.notifier);
   });
 
-  Future<void> open(WidgetTester tester, Map<String, dynamic> plan) async {
+  Future<void> open(WidgetTester tester, Map<String, dynamic> plan, {bool messages = false}) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     controller.setPlan({...plan, 'features': const {}});
-    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: const PlansScreen())));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: messages ? const PlansScreen.messages() : const PlansScreen())));
     await tester.pumpAndSettle(); // entrance animations finish
   }
 
@@ -111,26 +111,34 @@ void main() {
     expect(find.textContaining('300 WhatsApp messages / month'), findsOneWidget);
   });
 
-  testWidgets('extra messages: the chosen pack sets the buy button; buying asks the server for that pack', (tester) async {
+  testWidgets('plans screen has no extra-messages card: it has its own page in Settings', (tester) async {
     await open(tester, {'status': 'trial', 'tier': null});
-    await scrollTo(tester, find.text('Need more messages?'));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('Need more messages?'), findsNothing);
+    expect(find.text('Choose a pack'), findsNothing);
+  });
+
+  testWidgets('messages page: balance, the chosen pack sets the buy button; buying asks the server for that pack', (tester) async {
+    await open(tester, {'status': 'trial', 'tier': null, 'quota': 100, 'used': 40}, messages: true);
+    expect(find.widgetWithText(AppBar, 'WhatsApp messages'), findsOneWidget);
+    expect(find.text('WhatsApp messages used: 40 / 100'), findsOneWidget);
     expect(find.text('Buy 500 messages · ₹125'), findsOneWidget); // default pack
-    await tester.tap(find.text('1,000 · ₹250'));
+    await tester.tap(find.text('1,000'));
     await tester.pumpAndSettle();
     expect(find.text('Buy 1,000 messages · ₹250'), findsOneWidget);
-    await tester.ensureVisible(find.text('Buy 1,000 messages · ₹250'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Buy 1,000 messages · ₹250'));
     await tester.pumpAndSettle();
     expect(api.topups, [1000]);
     expect(find.text('test: no checkout'), findsOneWidget); // server error shown, screen still usable
   });
 
-  testWidgets('no extra-messages card once the plan has expired', (tester) async {
-    await open(tester, {'status': 'expired', 'tier': null});
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
-    await tester.pumpAndSettle();
-    expect(find.text('Need more messages?'), findsNothing);
+  testWidgets('messages page after the plan has expired: no packs, renew first', (tester) async {
+    await open(tester, {'status': 'expired', 'tier': null}, messages: true);
+    expect(find.text('Choose a pack'), findsNothing);
+    expect(find.textContaining('Buy'), findsNothing);
+    expect(find.text('Your plan has ended. Renew it first, then buy extra messages.'), findsOneWidget);
+    expect(find.text('Choose a plan'), findsOneWidget);
   });
 
   testWidgets('the testing reset button is not in normal (live) builds', (tester) async {

@@ -216,6 +216,27 @@ void main() {
     expect(find.text('Search by name or customer number'), findsNothing);
   });
 
+  testWidgets('bottom bar labels stay on one line on a 320dp phone at 1.3x text, in Gujarati too', (tester) async {
+    smallPhone(tester);
+    final api = _FakeApi();
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    addTearDown(() => T.current = 'en');
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
+    await _settle(tester);
+    for (final language in ['en', 'gu', 'hi']) {
+      await appContainer.read(languageProvider.notifier).setLanguage(language);
+      await _settle(tester);
+      for (final label in ['Home', 'Customers', 'Messages', 'Settings']) {
+        final text = find.descendant(of: find.byType(NavigationBar), matching: find.text(T.t(label, language: language)));
+        final style = tester.widget<Text>(text).style!;
+        // One line is about font size x 1.3 text scale x line height; two lines would be double.
+        expect(tester.getSize(text).height, lessThan(style.fontSize! * 1.3 * 1.8), reason: '$language $label');
+        expect(tester.getSize(text).width, lessThanOrEqualTo(320 / 5), reason: '$language $label');
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Back on a main tab asks before leaving: Stay keeps the app, Exit closes it', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
@@ -261,7 +282,7 @@ void main() {
     tester.widget<InkWell>(find.ancestor(of: change, matching: find.byType(InkWell)).first).onTap!();
     await _settle(tester);
 
-    expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Choose a plan'), findsOneWidget);
     expect(find.text('Pay now · ₹1,48,140'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Current plan'), 300,
         scrollable: find.byType(Scrollable).last);

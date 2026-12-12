@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/ui.dart';
+import 'package:dairy/ui/app_menu.dart';
 import 'package:dairy/features/entries/widgets/milk_entry_dialog.dart';
 import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
@@ -136,101 +137,32 @@ class CustomerTile extends StatelessWidget {
     if (updated == true) await onChanged();
   }
 
-  /// The card menu, placed over the ⋮ button the way PopupMenuButton places it. A
-  /// PopupMenuButton per card costs about 60 widgets; this costs about 25.
+  /// The card menu (the app's own menu: it grows out of the ⋮ button). A PopupMenuButton per
+  /// card cost about 60 widgets; this button costs about 25 and the menu is built only when open.
   Future<void> _openMenu(BuildContext context, BuildContext buttonContext) async {
-    final button = buttonContext.findRenderObject() as RenderBox?;
-    final overlay = Navigator.of(buttonContext).overlay?.context.findRenderObject() as RenderBox?;
-    if (button == null || overlay == null) return;
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        button.localToGlobal(Offset.zero, ancestor: overlay),
-        button.localToGlobal(button.size.bottomRight(Offset.zero), ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
-    final value = await showMenu<String>(
-      context: buttonContext,
-      position: position,
-      constraints: const BoxConstraints(minWidth: 170),
+    final value = await showAppMenu<String>(
+      anchor: buttonContext,
       items: [
-        PopupMenuItem(
-          value: 'bill_entries',
-          child: ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              LucideIcons.receiptText,
-              color: Color(0xff2d7a55),
-              size: 18,
-            ),
-            title: Text(
-              T.t('Bill & Entries'),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
-        ),
-        PopupMenuItem(
+        AppMenuItem(value: 'bill_entries', icon: LucideIcons.receiptText, label: T.t('Bill & Entries')),
+        AppMenuItem(
           value: 'whatsapp',
-          child: ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              LucideIcons.messageCircle,
-              color: Color(0xff25D366),
-              size: 18,
-            ),
-            title: Text(
-              T.t('WhatsApp Message'),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          icon: LucideIcons.messageCircle,
+          label: T.t('WhatsApp Message'),
+          color: const Color(0xff16a34a),
         ),
-        PopupMenuItem(
+        AppMenuItem(
           value: 'edit',
-          child: ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.edit_outlined, size: 18),
-            title: Text(
-              T.t('Edit customer'),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          icon: LucideIcons.pencil,
+          label: T.t('Edit customer'),
+          color: const Color(0xff0284c7),
         ),
-        PopupMenuItem(
+        AppMenuItem(
           value: 'details',
-          child: ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_outline, size: 18),
-            title: Text(
-              T.t('View customer details'),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          icon: LucideIcons.user,
+          label: T.t('View customer details'),
+          color: const Color(0xff7c3aed),
         ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'delete',
-          child: ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              LucideIcons.trash2,
-              color: Color(0xffdc2626),
-              size: 18,
-            ),
-            title: Text(
-              T.t('Delete customer'),
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xffdc2626),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
+        AppMenuItem(value: 'delete', icon: LucideIcons.trash2, label: T.t('Delete customer'), danger: true),
       ],
     );
     if (value == null || !context.mounted) return;
@@ -523,17 +455,33 @@ class CustomerTile extends StatelessWidget {
                   child: ColoredBox(color: Color(0xfff1f5f9)),
                 ),
 
-                // Footer: balance on the left, compact actions on the right (own line when narrow).
-                // Buttons look 34 dp tall but keep a 48 dp touch area (tapTargetSize.padded).
+                // Footer: + Entry (the main action) on the left, then Details; the balance on the
+                // right, or on its own line when the phone is narrow or the text is large.
+                // Buttons look 34 dp tall but keep a 48 dp touch area.
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   children: [
-                    buildBalanceTag(),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Always the same "+ Entry" button, even after today's milk is saved: the sheet it
+                        // opens shows today's liters and lets the user add more or replace them.
+                        _CardButton(
+                          onTap: () => _addMilk(context),
+                          icon: LucideIcons.plus,
+                          label: T.t('Entry'),
+                          background: const Color(0xff2d7a55),
+                          foreground: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          textStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.1,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
                         // Small phones: icon only (with its name as tooltip), so the Entry button keeps its room.
                         if (MediaQuery.sizeOf(context).width < 360)
                           _CardButton(
@@ -556,23 +504,12 @@ class CustomerTile extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        const SizedBox(width: 4),
-                        // Always the same "+ Entry" button, even after today's milk is saved: the sheet it
-                        // opens shows today's liters and lets the user add more or replace them.
-                        _CardButton(
-                          onTap: () => _addMilk(context),
-                          icon: LucideIcons.plus,
-                          label: T.t('Entry'),
-                          background: const Color(0xff2d7a55),
-                          foreground: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          textStyle: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.1,
-                          ),
-                        ),
                       ],
+                    ),
+                    // A little room below, for when it sits on its own line.
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: buildBalanceTag(),
                     ),
                   ],
                 ),

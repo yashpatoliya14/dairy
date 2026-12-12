@@ -75,6 +75,7 @@ class PlanDetailsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(languageProvider); // const in Settings: rebuild here when the language changes
     final plan = ref.watch(dashboardProvider.select((s) => s.plan));
     // First start with no saved plan yet: a placeholder of the card, not a gap.
     if (plan.isEmpty) return const _PlanCardSkeleton();

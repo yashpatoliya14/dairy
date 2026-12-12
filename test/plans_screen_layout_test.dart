@@ -47,7 +47,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Choose a plan'), findsOneWidget);
     expect(find.text('Pay now'), findsOneWidget);
     tester.platformDispatcher.clearTextScaleFactorTestValue();
     tester.view.reset();

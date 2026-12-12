@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -9,14 +10,14 @@ import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/milk_card/milk_card_share.dart';
 
 /// Settings card: the dairy's UPI/payment QR, printed on monthly PDF bills.
-class PaymentQrTile extends StatefulWidget {
+class PaymentQrTile extends ConsumerStatefulWidget {
   const PaymentQrTile({super.key});
 
   @override
-  State<PaymentQrTile> createState() => _PaymentQrTileState();
+  ConsumerState<PaymentQrTile> createState() => _PaymentQrTileState();
 }
 
-class _PaymentQrTileState extends State<PaymentQrTile> {
+class _PaymentQrTileState extends ConsumerState<PaymentQrTile> {
   Uint8List? _qr;
   bool _busy = false;
 
@@ -60,7 +61,10 @@ class _PaymentQrTileState extends State<PaymentQrTile> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) {
+    // A const widget is not rebuilt by its parent: follow the language here.
+    ref.watch(languageProvider);
+    return Card(
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
@@ -88,9 +92,6 @@ class _PaymentQrTileState extends State<PaymentQrTile> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(T.t('Payment QR'),
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xff1f2937))),
-                const SizedBox(height: 2),
-                Text(T.t('Printed on monthly PDF bills so customers can scan and pay.'),
-                    style: const TextStyle(fontSize: 12, color: Color(0xff64748b))),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
                   FilledButton.tonalIcon(
@@ -114,5 +115,6 @@ class _PaymentQrTileState extends State<PaymentQrTile> {
             ),
           ]),
         ),
-      );
+    );
+  }
 }

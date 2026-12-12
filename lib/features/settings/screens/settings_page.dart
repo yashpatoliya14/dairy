@@ -16,6 +16,7 @@ import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/services/notification_service.dart';
 import 'package:dairy/ui/ui.dart';
 import 'package:dairy/features/plans/widgets/plan_widgets.dart';
+import 'package:dairy/features/plans/screens/plans_screen.dart';
 import 'package:dairy/features/settings/widgets/reminder_settings_sheet.dart';
 import 'package:dairy/features/payments/widgets/payment_qr_tile.dart';
 import 'package:dairy/features/settings/widgets/support_bottom_sheet.dart';
@@ -279,6 +280,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           icon: LucideIcons.creditCard,
         ),
         const PlanDetailsCard(),
+        const SizedBox(height: 10),
+        // Extra WhatsApp messages have their own page (they used to sit under the plans).
+        Consumer(builder: (context, ref, _) {
+          final plan = ref.watch(dashboardProvider.select((s) => s.plan));
+          final quota = (plan['quota'] as num?)?.toInt();
+          final used = (plan['used'] as num?)?.toInt() ?? 0;
+          return Card(
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Color(0xffe2e8f0)),
+            ),
+            color: Colors.white,
+            child: SettingsListTile(
+              icon: LucideIcons.messageSquarePlus,
+              iconBg: const Color(0xffdcfce7),
+              iconColor: const Color(0xff16a34a),
+              title: T.t('Need more messages?'),
+              subtitle: quota == null ? null : '${(quota - used).clamp(0, quota)} ${T.t('messages left')}',
+              onTap: () => openPage(() => const PlansScreen.messages()),
+            ),
+          );
+        }),
         const SizedBox(height: 18),
 
         SettingsSectionTitle(

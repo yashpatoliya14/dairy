@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -43,6 +44,14 @@ class DashboardScreen extends ConsumerWidget {
         lastDate: DateTime.now().add(const Duration(days: 30)),
       );
 
+  /// "Good morning, Haresh": the owner's first name after a greeting for the time of day.
+  static String _greeting(String ownerName) {
+    final hour = DateTime.now().hour;
+    final hello = T.t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+    final first = ownerName.trim().split(RegExp(r'\s+')).first;
+    return first.isEmpty ? hello : '$hello, $first';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dash = ref.watch(dashboardProvider);
@@ -64,25 +73,42 @@ class DashboardScreen extends ConsumerWidget {
         automaticallyImplyLeading: false,
         elevation: 0,
         backgroundColor: const Color(0xff1b4d36),
+        toolbarHeight: 64,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                LucideIcons.milk,
-                color: Colors.white,
-                size: 20,
+            // The app's own logo, the same mark as the launcher icon.
+            ExcludeSemantics(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.5),
+                  boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10.5),
+                  child: SvgPicture.asset('assets/dairy_management_icon.svg', fit: BoxFit.cover),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    _greeting(dash.ownerName),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  const SizedBox(height: 1),
                   Text(
                     dash.dairyName.isEmpty
                         ? T.t('Dairy Desk')
@@ -525,20 +551,12 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 child: Icon(icon, size: 18, color: iconColor),
               ),
-              // A clear "View ›" pill so the card reads as a button (the whole card opens it).
+              // A quiet arrow: the whole card opens the page.
               if (showTapArrow)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xffe8f5ee),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xffb7dfc7)),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(T.t('View'),
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xff1b4d36))),
-                    const Icon(LucideIcons.chevronRight, size: 15, color: Color(0xff1b4d36)),
-                  ]),
+                Icon(
+                  LucideIcons.arrowUpRight,
+                  size: 16,
+                  color: Colors.grey.shade400,
                 ),
             ],
           ),

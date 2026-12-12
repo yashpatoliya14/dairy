@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dairy/app/nav_order.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
@@ -37,6 +38,27 @@ const navTabIcons = [
   LucideIcons.settings,
 ];
 const navTabLabels = ['Home', 'Customers', 'Messages', 'Settings'];
+
+/// Bottom bar label size: 12, or smaller when a label would not fit its slot on one line (long
+/// Gujarati or Hindi words, a narrow phone, or a large phone font). The bar never wraps or clips.
+double navLabelSize(BuildContext context, List<String> labels, int slots) {
+  const base = 12.0;
+  final slot = MediaQuery.sizeOf(context).width / slots - 8; // a little side room per slot
+  // The bar shows labels at most 1.3x, whatever the phone's font size.
+  final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+  var size = base;
+  for (final label in labels) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: const TextStyle(fontSize: base, fontWeight: FontWeight.w700)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    if (painter.width > slot) size = math.min(size, base * slot / painter.width);
+    painter.dispose();
+  }
+  return size.clamp(9.0, base);
+}
 
 /// Round mic in the middle of the bottom bar: opens voice milk entry.
 class _VoiceNavButton extends StatelessWidget {
@@ -272,7 +294,21 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 ),
               ],
             ),
-            child: NavigationBar(
+            child: Builder(builder: (context) {
+              final theme = NavigationBarTheme.of(context);
+              final labelSize = navLabelSize(
+                context,
+                [for (final page in order) T.t(navTabLabels[page])],
+                slots.length,
+              );
+              return NavigationBarTheme(
+                data: theme.copyWith(
+                  labelTextStyle: WidgetStateProperty.resolveWith(
+                    (states) => (theme.labelTextStyle?.resolve(states) ?? const TextStyle())
+                        .copyWith(fontSize: labelSize),
+                  ),
+                ),
+                child: NavigationBar(
               backgroundColor: const Color(0xff1b4d36),
               selectedIndex: slots.indexOf(currentTab),
               onDestinationSelected: (index) {
@@ -297,7 +333,9 @@ class _DashboardState extends ConsumerState<Dashboard> {
                       label: T.t(navTabLabels[page]),
                     ),
               ],
-            ),
+                ),
+              );
+            }),
           ),
         ),
       );
@@ -386,32 +424,21 @@ class _CustomersTabState extends ConsumerState<_CustomersTab> {
         ),
         // In the header, not floating over the list, and never disabled by a background refresh.
         actions: [
+          // Icon only, so the dairy name keeps the header; its name is the tooltip and screen reader label.
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.icon(
+            child: IconButton.filled(
               onPressed: widget.onAddCustomer,
-              style: FilledButton.styleFrom(
+              tooltip: T.t('Add customer'),
+              style: IconButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: const Color(0xff1b4d36),
-                minimumSize: const Size(48, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                fixedSize: const Size(42, 42),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: const Icon(LucideIcons.userPlus, size: 18),
-              // Small phones: the short label keeps the screen title readable.
-              label: Text(
-                T.t(
-                  MediaQuery.sizeOf(context).width < 360
-                      ? 'Add'
-                      : 'Add customer',
-                ),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
-              ),
+              icon: const Icon(LucideIcons.userPlus, size: 20),
             ),
           ),
         ],

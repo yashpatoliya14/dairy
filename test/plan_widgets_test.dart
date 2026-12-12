@@ -105,7 +105,7 @@ void main() {
     await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: const PlansScreen())));
     await tester.pump(); // first frame only: no waiting on the network
 
-    expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Choose a plan'), findsOneWidget);
     expect(find.text('Pay now · ₹3,050'), findsOneWidget);
     expect(find.byType(PlanSkeleton), findsNothing);
     await tester.pumpAndSettle();
@@ -137,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Choose a plan'), findsOneWidget);
     });
   }
 

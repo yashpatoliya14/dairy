@@ -24,7 +24,13 @@ const _tint = Color(0xfff4faf6);
 
 /// Pick Starter / Standard / Custom and pay with Razorpay. Prices come from the server.
 class PlansScreen extends ConsumerStatefulWidget {
-  const PlansScreen({super.key});
+  const PlansScreen({super.key}) : messagesOnly = false;
+
+  /// Settings > Need more messages?: the balance and the extra message packs. It shares this
+  /// screen's payment flow (checkout, confirmation, success card).
+  const PlansScreen.messages({super.key}) : messagesOnly = true;
+
+  final bool messagesOnly;
 
   @override
   ConsumerState<PlansScreen> createState() => _PlansScreenState();
@@ -38,6 +44,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
   @override
   void onAppResumed() {
     _dash.loadSettings();
+    if (widget.messagesOnly) return;
     _api.clearPlanQuotes();
     _refreshQuote();
   }
@@ -115,6 +122,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
         _razorpay = null;
       }
     }
+    if (widget.messagesOnly) return; // no plan prices on the messages page
     _refreshQuote();
     // Warm the prices one tap away, so switching plan or period shows a price at once.
     try {
@@ -307,6 +315,7 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
   @override
   Widget build(BuildContext context) {
     ref.watch(dashboardProvider.select((s) => s.plan)); // current-plan badge follows reloads
+    if (widget.messagesOnly) return _messagesPage();
     // Only trust a quote priced for what is on screen now (fresh, or cached earlier).
     final q = _invalidReason != null
         ? null
@@ -319,13 +328,6 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Text(T.t('Pick the plan that fits your dairy'),
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w800, color: _ink, height: 1.25)),
-          const SizedBox(height: 4),
-          Text(T.t('All plans include every app feature. Plans differ in customers and WhatsApp messages.'),
-              style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
-          const SizedBox(height: 16),
           if (!_onYearly) ...[
             _billingToggle(),
             const SizedBox(height: 16),
@@ -369,7 +371,6 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
             ],
             extra: _tier == 'custom' ? _customOptions() : null,
           ),
-          if (_canTopUp) _topupCard(),
           if (_isDevBuild) _resetForTesting(),
           const SizedBox(height: 4),
           Row(
@@ -609,58 +610,232 @@ class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMix
   /// Extra messages can be bought while a plan or the free trial is running.
   bool get _canTopUp => const ['active', 'trial'].contains(_plan['status']);
 
-  Widget _topupCard() => _Entrance(
-        order: 3,
-        child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _line),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(LucideIcons.messageSquarePlus, color: _green, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(T.t('Need more messages?'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Text(T.t('Buy extra WhatsApp messages at ₹0.25 each. Unused messages carry over to the next month.'),
-                style: const TextStyle(fontSize: 13, color: _muted, height: 1.35)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final n in _topupPacks)
-                ChoiceChip(
-                  label: Text('${_inr(n, symbol: false)} · ${_inr(n * _topupRate)}'),
-                  selected: _topupPick == n,
-                  showCheckmark: false,
-                  selectedColor: const Color(0xffcfe9d8),
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: Color(0xffd3e8da)),
-                  labelStyle: TextStyle(
-                      fontWeight: _topupPick == n ? FontWeight.w800 : FontWeight.w600,
-                      color: _topupPick == n ? _green : _ink2),
-                  onSelected: (_) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _topupPick = n);
-                  },
-                ),
-            ]),
-            const SizedBox(height: 12),
-            AppButton.outline(
-              label: '${T.t('Buy')} ${_inr(_topupPick, symbol: false)} ${T.t('messages')} · ${_inr(_topupPick * _topupRate)}',
-              icon: LucideIcons.lock,
-              size: AppButtonSize.medium,
-              onPressed: _paying ? null : () => _buyTopup(_topupPick),
+/// Settings > Need more messages?: what is left this month, the packs, and a Buy bar.
+  Widget _messagesPage() {
+    final plan = _plan;
+    final quota = (plan['quota'] as num?)?.toInt() ?? 0;
+    final used = (plan['used'] as num?)?.toInt() ?? 0;
+    final left = (quota - used).clamp(0, quota);
+    return Scaffold(
+      backgroundColor: _page,
+      appBar: AppBar(
+        title: AppHeaderTitle(icon: LucideIcons.messageSquarePlus, child: Text(T.t('WhatsApp messages'))),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          _Entrance(order: 0, child: _balanceCard(left: left, used: used, quota: quota)),
+          const SizedBox(height: 22),
+          if (_canTopUp) ...[
+            _Entrance(
+              order: 1,
+              child: Text(T.t('Choose a pack'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
             ),
-          ]),
+            const SizedBox(height: 10),
+            _Entrance(
+              order: 2,
+              child: Column(children: [
+                for (var row = 0; row < _topupPacks.length; row += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Expanded(child: _packTile(_topupPacks[row])),
+                        const SizedBox(width: 10),
+                        Expanded(child: _packTile(_topupPacks[row + 1])),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 4),
+            _Entrance(
+              order: 3,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(LucideIcons.info, size: 16, color: _muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                      T.t('Buy extra WhatsApp messages at ₹0.25 each. Unused messages carry over to the next month.'),
+                      style: const TextStyle(fontSize: 12.5, color: _muted, height: 1.35)),
+                ),
+              ]),
+            ),
+          ] else
+            _Entrance(
+              order: 1,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: _line),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(T.t('Your plan has ended. Renew it first, then buy extra messages.'),
+                      style: const TextStyle(fontSize: 14, color: _ink2, height: 1.4)),
+                  const SizedBox(height: 12),
+                  AppButton(
+                    label: T.t('Choose a plan'),
+                    icon: LucideIcons.creditCard,
+                    size: AppButtonSize.medium,
+                    onPressed: () => openPage(() => const PlansScreen()),
+                  ),
+                ]),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: _canTopUp ? _topupBar() : null,
+    );
+  }
+
+  /// Green card: messages left this month, and how many of the month's messages are used.
+  Widget _balanceCard({required int left, required int used, required int quota}) {
+    final ratio = quota == 0 ? 0.0 : (used / quota).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xff1b4d36), _green],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [BoxShadow(color: Color(0x332d7a55), blurRadius: 16, offset: Offset(0, 6))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(LucideIcons.messageCircle, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(T.t('Messages this month'),
+                style: TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.85))),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        // The number counts up when the page opens and again after a purchase.
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: left.toDouble()),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeOutCubic,
+          builder: (context, v, _) => Text.rich(TextSpan(children: [
+            TextSpan(
+                text: _inr(v, symbol: false),
+                style: const TextStyle(
+                    fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white, height: 1.1)),
+            TextSpan(
+                text: '  ${T.t('messages left')}',
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.85))),
+          ])),
+        ),
+        const SizedBox(height: 14),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 8,
+            color: Colors.white,
+            backgroundColor: Colors.white.withValues(alpha: 0.2),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text('${T.t('WhatsApp messages used')}: $used / $quota',
+            style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.8))),
+      ]),
+    );
+  }
+
+  /// One pack: the message count and its price; the chosen one is tinted with a tick.
+  Widget _packTile(int messages) {
+    final on = _topupPick == messages;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _topupPick = messages);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+            decoration: BoxDecoration(
+              color: on ? _tint : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: on ? _green : _line, width: on ? 2 : 1),
+              boxShadow: on
+                  ? const [BoxShadow(color: Color(0x1f2d7a55), blurRadius: 12, offset: Offset(0, 4))]
+                  : null,
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_inr(messages, symbol: false),
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
+                  Text(T.t('messages'), style: const TextStyle(fontSize: 12.5, color: _muted)),
+                  const SizedBox(height: 10),
+                  Text(_inr(messages * _topupRate),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _green)),
+                ]),
+              ),
+              _RadioDot(on: on),
+            ]),
+          ),
         ),
       ),
+    );
+  }
+
+  /// Bottom bar of the messages page: Buy the chosen pack.
+  Widget _topupBar() => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          boxShadow: [BoxShadow(color: Color(0x1a000000), blurRadius: 16, offset: Offset(0, -4))],
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppButton(
+                  label: _paying
+                      ? T.t('Starting...')
+                      : '${T.t('Buy')} ${_inr(_topupPick, symbol: false)} ${T.t('messages')} · ${_inr(_topupPick * _topupRate)}',
+                  icon: LucideIcons.lock,
+                  loading: _paying,
+                  onPressed: _paying ? null : () => _buyTopup(_topupPick),
+                ),
+                const SizedBox(height: 8),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(LucideIcons.shieldCheck, size: 13, color: _muted),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(T.t('Secure payment by Razorpay: UPI, cards, net banking'),
+                        style: const TextStyle(fontSize: 11.5, color: _muted)),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
       );
 
   /// Dev (test) builds only: the server also refuses the reset outside the test server.

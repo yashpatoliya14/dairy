@@ -1,6 +1,8 @@
-// Voice milk entry: say a customer name or number in English, Gujarati or Hindi, then pick the
-// customer from the list and tap Default entry or Edit. Nothing saves by itself. The mic keeps
-// listening, entry after entry, until the user taps Cancel or presses back.
+// Voice milk entry: tap the mic, say a customer name or number in English, Gujarati or Hindi,
+// then pick the customer from the list and tap Default entry or Edit. Nothing saves by itself.
+// The mic listens once per tap (it starts by itself when the sheet opens): it never restarts on
+// its own, because each start beeps on many phones. The sheet stays open, entry after entry,
+// until the user taps Cancel or presses back.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -38,12 +40,9 @@ Future<void> showVoiceEntrySheet(BuildContext context) {
 /// listens in Hindi, then Gujarati.
 const _locales = ['en_IN', 'hi_IN', 'gu_IN'];
 
-/// Android ends a session at the first short pause; a sentence can span several sessions.
-/// This long without new words after one ends, the sentence is taken as finished.
-const _sentenceEnd = Duration(milliseconds: 1500);
-
-/// Silent sessions in a row before the mic stops (each restart beeps on many phones).
-const _maxSilentSessions = 4;
+/// After the phone's recognizer stops with words heard but no final result yet, this long is
+/// given for the final words to arrive before the sentence is taken as it is.
+const _lateFinal = Duration(milliseconds: 600);
 
 /// Errors that listening again cannot fix: show them and wait for the user.
 const _fatalErrors = {
@@ -53,10 +52,8 @@ const _fatalErrors = {
   'error_language_unavailable',
 };
 
-/// Other errors in a row (network, busy) before giving up, so a broken recognizer does not loop.
-const _maxErrorStreak = 3;
-
-enum _Stage { starting, listening, result, error }
+/// idle: waiting for a tap on the mic; listening: one recognizer session is running.
+enum _Stage { starting, listening, idle, result, error }
 
 class VoiceEntrySheet extends ConsumerStatefulWidget {
   const VoiceEntrySheet({super.key, required this.parentContext});
@@ -77,30 +74,24 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
   String _error = '';
   VoiceEntry? _entry;
   String? _savingId;
-  int _errorStreak = 0;
-  int _silentSessions = 0;
 
-  /// Words of finished sessions in this sentence, the words before the last one, and the live words.
-  String _said = '', _saidBefore = '', _partial = '';
-  List<String> _lastAlternates = const [];
+  /// Final words of this try, the phone's other guesses for them, and the live (partial) words.
+  String _said = '', _partial = '';
+  List<String> _alternates = const [];
   Timer? _settle;
-  bool _restarting = false;
 
-  /// The last words were kept from a partial result; a late final result replaces them.
-  bool _keptPartial = false;
-
-  /// Shown under the mic while listening: the last saved entry, or why the last try found nothing.
+  /// Shown under the mic: the last saved entry, or why the last try found nothing.
   String _note = '';
   bool _noteIsSaved = false;
 
-  String get _heard => '$_said $_partial'.trim();
+  String get _heard => _said.isNotEmpty ? _said : _partial.trim();
 
   List<Map<String, dynamic>> get _customers => ref.read(dashboardProvider).customers;
 
   @override
   void initState() {
     super.initState();
-    _listen();
+    _listen(); // opening the sheet is the first tap
   }
 
   @override
@@ -110,16 +101,16 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
     super.dispose();
   }
 
-  /// Starts a new sentence.
+  /// One try: listens until the user stops talking (or taps the mic), then shows who was named.
   Future<void> _listen() async {
     _settle?.cancel();
     setState(() {
-      _stage = _stage == _Stage.listening ? _Stage.listening : _Stage.starting;
-      _said = _saidBefore = _partial = '';
-      _lastAlternates = const [];
+      _stage = _Stage.starting;
+      _said = _partial = '';
+      _alternates = const [];
       _entry = null;
     });
-    // Initialized once: doing it again on every restart is what made the mic flicker.
+    // Initialized once: doing it again on every try is what made the mic flicker.
     if (!_ready) {
       _ready = await _speech.initialize(onError: _onError, onStatus: _onStatus);
     }
@@ -135,19 +126,15 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
       });
       return;
     }
+    if (_speech.isListening) await _speech.cancel();
+    if (!mounted) return;
     setState(() => _stage = _Stage.listening);
-    await _startSession();
-  }
-
-  /// One recognizer session; the sentence (and the screen) carries on across sessions.
-  Future<void> _startSession() async {
-    if (_speech.isListening) return;
     await _speech.listen(
       onResult: _onResult,
       listenOptions: SpeechListenOptions(
         localeId: _locales[_locale],
-        listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 4),
+        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 3),
         partialResults: true,
         cancelOnError: true,
         listenMode: ListenMode.dictation,
@@ -157,79 +144,74 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
     );
   }
 
-  /// Listens again right after the phone's recognizer stops, keeping what was heard.
-  void _restart() {
-    if (_restarting || !mounted) return;
-    _restarting = true;
-    Future.delayed(const Duration(milliseconds: 250), () async {
-      _restarting = false;
-      if (mounted && _stage == _Stage.listening) await _startSession();
+  /// Mic tapped while listening: stop now and use what was heard.
+  void _stopListening() {
+    if (_stage != _Stage.listening) return;
+    if (_heard.isEmpty) {
+      _speech.cancel();
+      _waitForTap(T.t('Did not hear anything. Tap the mic and speak again.'));
+    } else {
+      _finish();
+    }
+  }
+
+  /// Mic off; the user taps it to try again. [note] says why, when there is a reason.
+  void _waitForTap([String? note]) {
+    _settle?.cancel();
+    _settle = null;
+    if (!mounted) return;
+    setState(() {
+      _stage = _Stage.idle;
+      _said = _partial = ''; // the note says what happened; the hint asks for a tap
+      if (note != null) {
+        _note = note;
+        _noteIsSaved = false;
+      }
     });
   }
 
   void _onError(SpeechRecognitionError e) {
     if (!mounted || _stage != _Stage.listening) return;
-    final silence = e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout';
-    if (!silence && (_fatalErrors.contains(e.errorMsg) || ++_errorStreak >= _maxErrorStreak)) {
+    if (_fatalErrors.contains(e.errorMsg)) {
       _settle?.cancel();
       setState(() {
         _stage = _Stage.error;
-        _error = _fatalErrors.contains(e.errorMsg)
-            ? T.t('Voice entry needs microphone permission and Google speech on this phone.')
-            : T.t('Could not hear clearly. Please try again.');
+        _error = T.t('Voice entry needs microphone permission and Google speech on this phone.');
       });
       return;
     }
-    _sessionEnded();
+    final silence = e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout';
+    if (_heard.isNotEmpty) {
+      _finish();
+    } else {
+      _waitForTap(T.t(silence
+          ? 'Did not hear anything. Tap the mic and speak again.'
+          : 'Could not hear clearly. Please try again.'));
+    }
   }
 
   void _onStatus(String s) {
     if (s != SpeechToText.doneStatus || !mounted || _stage != _Stage.listening) return;
-    _sessionEnded();
-  }
-
-  /// A session ended. Keep its words, wait a moment for more, and listen on.
-  void _sessionEnded() {
-    if (_partial.isNotEmpty) {
-      _commit(_partial, const []); // ended without a final result (yet)
-      _keptPartial = true;
+    if (_said.isNotEmpty) {
+      _finish();
+    } else if (_partial.isNotEmpty) {
+      // Stopped without a final result (yet): wait a moment for it, then use the live words.
+      _settle?.cancel();
+      _settle = Timer(_lateFinal, _finish);
+    } else if (_settle == null) {
+      _waitForTap(T.t('Did not hear anything. Tap the mic and speak again.'));
     }
-    if (_heard.isEmpty && _settle == null && ++_silentSessions >= _maxSilentSessions) {
-      setState(() {
-        _stage = _Stage.error;
-        _error = T.t('Tap Try again and say the customer name or number.');
-      });
-      return;
-    }
-    _restart();
   }
 
   void _onResult(SpeechRecognitionResult r) {
     if (!mounted || _stage != _Stage.listening) return;
-    _errorStreak = 0;
-    _silentSessions = 0;
-    _settle?.cancel(); // still speaking
-    _settle = null;
     if (r.finalResult) {
-      if (_keptPartial) _said = _saidBefore;
-      _keptPartial = false;
-      _commit(r.recognizedWords, [for (final a in r.alternates) a.recognizedWords]);
+      _said = r.recognizedWords.trim();
+      _alternates = [for (final a in r.alternates) a.recognizedWords];
+      _finish();
     } else {
-      _keptPartial = false;
       setState(() => _partial = r.recognizedWords);
     }
-  }
-
-  /// Adds a finished session's words to the sentence and waits [_sentenceEnd] for more.
-  void _commit(String words, List<String> alternates) {
-    setState(() {
-      _saidBefore = _said;
-      _said = '$_said $words'.trim();
-      _partial = '';
-      _lastAlternates = alternates;
-    });
-    _settle?.cancel();
-    _settle = Timer(_sentenceEnd, _finish);
   }
 
   /// The sentence is complete: stop the mic and show who it names.
@@ -237,11 +219,13 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
     _settle?.cancel();
     _settle = null;
     if (!mounted || _stage != _Stage.listening) return;
-    if (_partial.isNotEmpty) _commit(_partial, const []);
-    _settle?.cancel();
-    _settle = null;
+    final said = _heard;
     _speech.cancel();
-    _handle([_said, for (final a in _lastAlternates) '$_saidBefore $a'.trim()]);
+    if (said.isEmpty) {
+      _waitForTap(T.t('Did not hear anything. Tap the mic and speak again.'));
+      return;
+    }
+    _handle([said, ..._alternates]);
   }
 
   /// Parses each alternative transcript and keeps the first that names customers.
@@ -250,19 +234,17 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
       for (final t in transcripts.where((t) => t.trim().isNotEmpty)) parseVoiceEntry(t, _customers),
     ];
     if (entries.isEmpty) {
-      _listen();
+      _waitForTap(T.t('Did not hear anything. Tap the mic and speak again.'));
       return;
     }
     final entry = entries.firstWhere((e) => e.customer != null,
         orElse: () => entries.firstWhere((e) => e.matches.isNotEmpty, orElse: () => entries.first));
     if (entry.matches.isEmpty) {
-      // Nothing to pick from: say why, try the next language, and keep listening.
+      // Nothing to pick from: say why; the next tap listens in the next language.
       _locale = (_locale + 1) % _locales.length;
-      _note = entry.spokenName.isEmpty
+      _waitForTap(entry.spokenName.isEmpty
           ? '“${entry.transcript}”: ${T.t('Say the customer name or number.')}'
-          : '${T.t('No customer found for')} "${entry.spokenName}".';
-      _noteIsSaved = false;
-      _listen();
+          : '${T.t('No customer found for')} "${entry.spokenName}".');
       return;
     }
     setState(() {
@@ -297,8 +279,9 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
       _note = '${T.t('Entry saved')}: ${customer['name']} ${replace ? '' : '+'}${_fmt(liters)} L';
       _noteIsSaved = true;
       _locale = 0;
-      // Ready for the next customer: the sheet stays open until Cancel or back.
-      _listen();
+      // Ready for the next customer: the sheet stays open until Cancel or back, and the mic
+      // waits for a tap (no beep until the user is ready).
+      _waitForTap();
     } else {
       // Stay on this list so the user can tap again.
       notSavedBuzz();
@@ -362,7 +345,8 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
 
   void _close() {
     _settle?.cancel();
-    _stage = _Stage.error; // no more restarts
+    _stage = _Stage.error; // late recognizer callbacks change nothing
+    _speech.cancel();
     Navigator.of(context).pop();
   }
 
@@ -400,6 +384,9 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
     switch (_stage) {
       case _Stage.starting:
       case _Stage.listening:
+      case _Stage.idle:
+        final listening = _stage == _Stage.listening;
+        final idle = _stage == _Stage.idle;
         return [
           if (_note.isNotEmpty) ...[
             Row(children: [
@@ -415,15 +402,38 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
             ]),
             const SizedBox(height: AppSpace.md),
           ],
-          _MicPulse(active: _stage == _Stage.listening),
-          const SizedBox(height: AppSpace.md),
+          _MicPulse(
+            active: listening,
+            busy: _stage == _Stage.starting,
+            label: T.t(listening ? 'Tap to stop' : 'Tap to speak'),
+            onTap: listening ? _stopListening : idle ? _listen : null,
+          ),
+          const SizedBox(height: AppSpace.sm),
           Text(
-            _heard.isEmpty ? T.t('Speak now: customer name or number, e.g. "Rameshbhai" or "10"') : _heard,
+            T.t(listening ? 'Listening...' : idle ? 'Tap to speak' : 'Voice entry'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: _heard.isEmpty ? 14 : 18,
-              fontWeight: _heard.isEmpty ? FontWeight.w500 : FontWeight.w700,
-              color: _heard.isEmpty ? AppColors.muted : AppColors.ink,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: listening ? AppColors.brand : AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Text(
+              _heard.isNotEmpty
+                  ? _heard
+                  : listening
+                      ? T.t('Speak now: customer name or number, e.g. "Rameshbhai" or "10"')
+                      : T.t('Tap the mic and say the customer name or number'),
+              key: ValueKey(_heard.isEmpty ? _stage : 'heard'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: _heard.isEmpty ? 14 : 18,
+                fontWeight: _heard.isEmpty ? FontWeight.w500 : FontWeight.w700,
+                color: _heard.isEmpty ? AppColors.muted : AppColors.ink,
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.lg),
@@ -431,11 +441,13 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
             Expanded(child: AppButton.outline(label: T.t('Cancel'), onPressed: _close)),
             const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: AppButton(
-                label: T.t('Done'),
-                icon: LucideIcons.check,
-                onPressed: _heard.isEmpty ? null : _finish,
-              ),
+              child: idle
+                  ? AppButton(label: T.t('Speak again'), icon: LucideIcons.mic, onPressed: _listen)
+                  : AppButton(
+                      label: T.t('Done'),
+                      icon: LucideIcons.check,
+                      onPressed: listening && _heard.isNotEmpty ? _finish : null,
+                    ),
             ),
           ]),
         ];
@@ -452,11 +464,7 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
               child: AppButton(
                   label: T.t('Try again'),
                   icon: LucideIcons.mic,
-                  onPressed: () {
-                    _errorStreak = 0;
-                    _silentSessions = 0;
-                    _listen();
-                  }),
+                  onPressed: _listen),
             ),
           ]),
         ];
@@ -553,10 +561,14 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
   }
 }
 
-/// Big mic that pulses while listening.
+/// Big round mic. While listening it pulses (tap to stop); otherwise it is still (tap to speak).
+/// The animation runs only while listening.
 class _MicPulse extends StatefulWidget {
-  const _MicPulse({required this.active});
+  const _MicPulse({required this.active, required this.label, this.busy = false, this.onTap});
   final bool active;
+  final bool busy;
+  final String label;
+  final VoidCallback? onTap;
 
   @override
   State<_MicPulse> createState() => _MicPulseState();
@@ -564,7 +576,23 @@ class _MicPulse extends StatefulWidget {
 
 class _MicPulseState extends State<_MicPulse> with SingleTickerProviderStateMixin {
   late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _pulse.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(_MicPulse old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!widget.active && _pulse.isAnimating) {
+      _pulse.animateTo(0, duration: const Duration(milliseconds: 200));
+    }
+  }
 
   @override
   void dispose() {
@@ -574,27 +602,45 @@ class _MicPulseState extends State<_MicPulse> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
+    final color = widget.active || widget.onTap != null ? AppColors.brand : AppColors.brand.withValues(alpha: 0.55);
     return Center(
-      child: AnimatedBuilder(
-        animation: _pulse,
-        builder: (_, child) => Container(
-          width: 88,
-          height: 88,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.brand,
-            boxShadow: [
-              if (widget.active)
-                BoxShadow(
-                  color: AppColors.brand.withValues(alpha: 0.35),
-                  blurRadius: 8 + 18 * _pulse.value,
-                  spreadRadius: 2 + 10 * _pulse.value,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        child: GestureDetector(
+          onTap: widget.onTap == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  widget.onTap!();
+                },
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (_, child) => Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.brand.withValues(alpha: widget.active ? 0.35 : 0.18),
+                      blurRadius: 8 + 18 * _pulse.value,
+                      spreadRadius: 2 + 10 * _pulse.value,
+                    ),
+                  ],
                 ),
-            ],
+                child: child,
+              ),
+              child: Icon(
+                widget.busy ? LucideIcons.loader : widget.active ? LucideIcons.audioLines : LucideIcons.mic,
+                color: Colors.white,
+                size: 38,
+              ),
+            ),
           ),
-          child: child,
         ),
-        child: Icon(widget.active ? LucideIcons.mic : LucideIcons.loader, color: Colors.white, size: 38),
       ),
     );
   }
