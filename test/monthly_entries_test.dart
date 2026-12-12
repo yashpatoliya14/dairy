@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
-import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
+import 'package:dairy/features/entries/state/monthly_entries_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
+
+import 'test_scope.dart';
 
 class MockApiService extends ApiService {
   MockApiService() : super(baseUrl: 'http://localhost:3000');
@@ -93,26 +96,36 @@ class MockApiService extends ApiService {
 }
 
 void main() {
-  group('MonthlyEntriesController Tests', () {
+  group('MonthlyEntriesNotifier Tests', () {
     late MockApiService mockApi;
-    late MonthlyEntriesController controller;
+    late MonthlyEntriesNotifier controller;
+    late MonthlyEntriesState Function() s;
+
+    /// Opens [customer]'s month on [api] the way the screen does, and waits for the first load.
+    Future<void> open(ApiService api, Map<String, dynamic> customer) async {
+      resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+      final p = monthlyEntriesProvider(customer);
+      appContainer.listen(p, (_, _) {}); // an open screen keeps it alive
+      controller = appContainer.read(p.notifier);
+      s = () => appContainer.read(p);
+      await controller.ready;
+    }
 
     setUp(() {
       mockApi = MockApiService();
-      controller = MonthlyEntriesController(mockApi);
     });
 
-    test('Month navigation and year rollover', () {
-      controller.selectedYear.value = 2026;
-      controller.selectedMonth.value = 1;
+    test('Month navigation and year rollover', () async {
+      await open(mockApi, {'id': 'c1'});
+      controller.setMonthYear(2026, 1);
 
       controller.previousMonth();
-      expect(controller.selectedYear.value, 2025);
-      expect(controller.selectedMonth.value, 12);
+      expect(s().selectedYear, 2025);
+      expect(s().selectedMonth, 12);
 
       controller.nextMonth();
-      expect(controller.selectedYear.value, 2026);
-      expect(controller.selectedMonth.value, 1);
+      expect(s().selectedYear, 2026);
+      expect(s().selectedMonth, 1);
     });
 
     test('Load month data and populate statistics', () async {
@@ -141,22 +154,22 @@ void main() {
         ],
       };
 
-      controller.customer.value = {'id': 'c1', 'name': 'Haresh Bhai'};
+      await open(mockApi, {'id': 'c1', 'name': 'Haresh Bhai'});
       controller.setMonthYear(2026, 11);
       await controller.loadMonth();
 
-      expect(controller.daysInMonth.value, 30);
-      expect(controller.entriesCount.value, 2);
-      expect(controller.missingDays, 28);
-      expect(controller.totalLiters.value, 3.5);
-      expect(controller.totalAmount.value, 210.0);
+      expect(s().daysInMonth, 30);
+      expect(s().entriesCount, 2);
+      expect(s().missingDays, 28);
+      expect(s().totalLiters, 3.5);
+      expect(s().totalAmount, 210.0);
 
       // Verify specific day lookup
-      final day1 = controller.entryForDay(1);
+      final day1 = s().entryForDay(1);
       expect(day1, isNotNull);
       expect(day1!['liters'], 2.0);
 
-      final day3 = controller.entryForDay(3);
+      final day3 = s().entryForDay(3);
       expect(day3, isNull);
     });
 
@@ -179,39 +192,39 @@ void main() {
         ],
       };
 
-      controller.customer.value = {'id': 'c1', 'name': 'Haresh Bhai'};
+      await open(mockApi, {'id': 'c1', 'name': 'Haresh Bhai'});
       controller.setMonthYear(2026, 11);
       await controller.loadMonth();
 
       // Day 3 has entry with liters == 0 (explicit zero)
-      final day3 = controller.entryForDay(3);
+      final day3 = s().entryForDay(3);
       expect(day3, isNotNull);
       expect(day3!['liters'], 0.0);
 
       // Day 4 has no entry recorded (missing)
-      final day4 = controller.entryForDay(4);
+      final day4 = s().entryForDay(4);
       expect(day4, isNull);
     });
 
     test('Undo behavior: newly created entry is deleted', () async {
-      controller.customer.value = {
+      await open(mockApi, {
         'id': 'c1',
         'name': 'Haresh Bhai',
         'price': 60.0,
-      };
+      });
       controller.setMonthYear(2026, 11);
 
       // Save a new entry for day 5
       final saved = await controller.saveEntry(day: 5, liters: 2.5, price: 60.0);
       expect(saved, isTrue);
-      expect(controller.undoStack.length, 1);
-      expect(controller.undoStack.first.wasNew, isTrue);
+      expect(s().undoStack.length, 1);
+      expect(s().undoStack.first.wasNew, isTrue);
       expect(mockApi.addedEntries.length, 1);
 
       // Undo the entry
       final undone = await controller.undo();
       expect(undone, isTrue);
-      expect(controller.undoStack.isEmpty, isTrue);
+      expect(s().undoStack.isEmpty, isTrue);
       expect(mockApi.deletedEntryIds.length, 1);
     });
 
@@ -234,15 +247,15 @@ void main() {
         ],
       };
 
-      controller.customer.value = {'id': 'c1', 'name': 'Haresh Bhai'};
+      await open(mockApi, {'id': 'c1', 'name': 'Haresh Bhai'});
       controller.setMonthYear(2026, 11);
       await controller.loadMonth();
 
       // Edit day 1 from 2.0 to 3.0 liters
       final saved = await controller.saveEntry(day: 1, liters: 3.0, price: 60.0);
       expect(saved, isTrue);
-      expect(controller.undoStack.first.wasNew, isFalse);
-      expect(controller.undoStack.first.previousLiters, 2.0);
+      expect(s().undoStack.first.wasNew, isFalse);
+      expect(s().undoStack.first.previousLiters, 2.0);
 
       // Undo the edit
       final undone = await controller.undo();
@@ -266,34 +279,33 @@ void main() {
         ],
       };
 
-      controller.customer.value = {
+      await open(mockApi, {
         'id': 'c1',
         'customerNumber': '101',
         'name': 'Haresh Bhai',
         'defaultLiters': 2.0,
         'defaultPrice': 60.0,
-      };
+      });
       controller.setMonthYear(2026, 11);
       await controller.loadMonth();
 
-      expect(controller.activeDeliveryDays, 2);
-      expect(controller.zeroDeliveryDays, 1);
-      expect(controller.effectiveRate, 60.0);
-      expect(controller.billTotalAmount, 300.0);
-      expect(controller.averageDailyLiters, 2.5);
+      expect(s().activeDeliveryDays, 2);
+      expect(s().zeroDeliveryDays, 1);
+      expect(s().effectiveRate, 60.0);
+      expect(s().billTotalAmount, 300.0);
+      expect(s().averageDailyLiters, 2.5);
     });
 
     test('Calculates bill as exact sum of entries instead of multiplying average per liter', () async {
       final mock = MockApiService();
-      final controller = MonthlyEntriesController(mock);
       // Customer has default price of 60
-      controller.customer.value = {
+      await open(mock, {
         'id': 'c3',
         'customerNumber': '3',
         'name': 'Harish Sambad',
         'price': 60.0,
         'liters': 2.0,
-      };
+      });
 
       // Server returns entries with specific daily rates
       mock.mockMonthData['c3-2026-11'] = {
@@ -314,7 +326,7 @@ void main() {
 
       // Bill total must strictly be the exact sum of daily entry totals (40.0 + 22.0 = 62.0)
       // Never calculated from average per liter or arbitrary multiplication
-      expect(controller.billTotalAmount, 62.0);
+      expect(s().billTotalAmount, 62.0);
     });
 
     testWidgets('MonthlyEntriesScreen shows the bill first, then balance and the month calendar', (tester) async {
@@ -346,7 +358,8 @@ void main() {
       mockApi.mockMonthData['c1-${now.year}-${now.month}'] = monthData;
       mockApi.mockMonthData['c1-2026-11'] = monthData;
 
-      await tester.pumpWidget(MaterialApp(
+      resetAppContainer(overrides: [apiProvider.overrideWithValue(mockApi)]);
+      await tester.pumpWidget(withProviders(MaterialApp(
         home: MonthlyEntriesScreen(
           api: mockApi,
           customer: {
@@ -357,7 +370,7 @@ void main() {
             'defaultPrice': 60.0,
           },
         ),
-      ));
+      )));
       for (int i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -381,9 +394,6 @@ void main() {
       expect(find.text('SAT'), findsOneWidget);
       expect(find.text('2.0L'), findsNWidgets(2)); // days 1 and 2
       expect(find.text('DATE / DAY'), findsNothing);
-
-      // Clean up Get instance tag created by screen
-      Get.reset();
     });
   });
 

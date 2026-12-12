@@ -2,19 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 
 /// Other purchases (ghee, paneer...) for the month, listed by name and kept
 /// visibly apart from the milk amount. Each row can be deleted.
 class OtherItemsSection extends StatelessWidget {
-  const OtherItemsSection({super.key, required this.controller});
+  const OtherItemsSection({
+    super.key,
+    required this.items,
+    required this.total,
+    required this.onDelete,
+  });
 
-  final MonthlyEntriesController controller;
+  final List<Map<String, dynamic>> items;
+  final double total;
+
+  /// Deletes the item with this id; false when it could not be deleted.
+  final Future<bool> Function(String itemId) onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final c = controller;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       decoration: BoxDecoration(
@@ -38,14 +45,14 @@ class OtherItemsSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: Text(
-                  '₹${c.otherItemsTotal.toStringAsFixed(2)}',
+                  '₹${total.toStringAsFixed(2)}',
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xff92400e)),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          for (final item in c.otherItems)
+          for (final item in items)
             Row(
               children: [
                 Expanded(
@@ -87,7 +94,7 @@ class OtherItemsSection extends StatelessWidget {
       confirmLabel: T.t('Delete'),
     );
     if (confirmed != true) return;
-    final ok = await controller.deleteOtherItem('${item['id']}');
+    final ok = await onDelete('${item['id']}');
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(T.t('Could not delete item.'))));
     }

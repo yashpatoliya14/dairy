@@ -1,7 +1,7 @@
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/app/providers.dart';
 import 'package:dairy/core/api/api_provider.dart';
-import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/features/entries/state/monthly_entries_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -128,14 +128,17 @@ void main() {
     await api.queueMilkEntry('c1', date: DateTime(now.year, now.month, 2), liters: 3, price: 50, mode: 'replace');
     await api.queueMilkEntry('c2', date: DateTime(now.year, now.month, 2), liters: 9, price: 50, mode: 'replace');
 
-    final m = MonthlyEntriesController(api);
-    await m.setCustomer({'id': 'c1', 'name': 'One'});
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    final p = monthlyEntriesProvider({'id': 'c1', 'name': 'One'});
+    appContainer.listen(p, (_, _) {});
+    await appContainer.read(p.notifier).ready;
+    final m = appContainer.read(p);
 
     expect(m.entryForDay(1)?['liters'], 3.5);
     expect(m.entryForDay(2)?['total'], 150.0);
-    expect(m.totalLiters.value, 6.5);
-    expect(m.totalAmount.value, 325.0);
-    expect(m.entriesCount.value, 2);
+    expect(m.totalLiters, 6.5);
+    expect(m.totalAmount, 325.0);
+    expect(m.entriesCount, 2);
     expect(api.queuedEntries(date: _ymd(DateTime(now.year, now.month, 2))).length, 2);
   });
 }

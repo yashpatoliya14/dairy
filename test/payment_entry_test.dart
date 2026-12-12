@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
+import 'package:dairy/features/entries/state/monthly_entries_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 
 class MockApiService extends ApiService {
@@ -30,13 +32,24 @@ void main() {
 
   group('Payment Entry Tests', () {
     late ApiService api;
-    late MonthlyEntriesController controller;
+    late MonthlyEntriesNotifier controller;
+    late MonthlyEntriesState Function() s;
+
+    /// [customer]'s month notifier, kept alive like an open screen, after its first load.
+    Future<(MonthlyEntriesNotifier, MonthlyEntriesState Function())> open(
+        Map<String, dynamic> customer) async {
+      final p = monthlyEntriesProvider(customer);
+      appContainer.listen(p, (_, _) {});
+      final n = appContainer.read(p.notifier);
+      await n.ready;
+      return (n, () => appContainer.read(p));
+    }
 
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       api = MockApiService();
-      controller = MonthlyEntriesController(api);
-      await controller.setCustomer({
+      resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+      (controller, s) = await open({
         'id': 'cust_123',
         'name': 'Ramesh Kumar',
         'uniqueNumber': '42',
@@ -46,11 +59,11 @@ void main() {
     });
 
     test('Initial payment state is clean / unpaid', () {
-      expect(controller.hasPayment.value, isFalse);
-      expect(controller.paymentReceived.value, 0.0);
-      expect(controller.balanceDue, 3600.0);
-      expect(controller.isFullyPaid, isFalse);
-      expect(controller.isPartiallyPaid, isFalse);
+      expect(s().hasPayment, isFalse);
+      expect(s().paymentReceived, 0.0);
+      expect(s().balanceDue, 3600.0);
+      expect(s().isFullyPaid, isFalse);
+      expect(s().isPartiallyPaid, isFalse);
     });
 
     test('Save full payment updates state correctly', () async {
@@ -61,12 +74,12 @@ void main() {
       );
 
       expect(success, isTrue);
-      expect(controller.hasPayment.value, isTrue);
-      expect(controller.paymentReceived.value, 3600.0);
-      expect(controller.balanceDue, 0.0);
-      expect(controller.isFullyPaid, isTrue);
-      expect(controller.isPartiallyPaid, isFalse);
-      expect(controller.paymentNote.value, 'UPI Payment');
+      expect(s().hasPayment, isTrue);
+      expect(s().paymentReceived, 3600.0);
+      expect(s().balanceDue, 0.0);
+      expect(s().isFullyPaid, isTrue);
+      expect(s().isPartiallyPaid, isFalse);
+      expect(s().paymentNote, 'UPI Payment');
     });
 
     test('Save partial payment calculates balance correctly', () async {
@@ -77,11 +90,11 @@ void main() {
       );
 
       expect(success, isTrue);
-      expect(controller.hasPayment.value, isTrue);
-      expect(controller.paymentReceived.value, 2000.0);
-      expect(controller.balanceDue, 1600.0);
-      expect(controller.isFullyPaid, isFalse);
-      expect(controller.isPartiallyPaid, isTrue);
+      expect(s().hasPayment, isTrue);
+      expect(s().paymentReceived, 2000.0);
+      expect(s().balanceDue, 1600.0);
+      expect(s().isFullyPaid, isFalse);
+      expect(s().isPartiallyPaid, isTrue);
     });
 
     test('Delete payment resets payment state', () async {
@@ -89,13 +102,13 @@ void main() {
         receivedAmount: 3600.0,
         note: 'Cash',
       );
-      expect(controller.hasPayment.value, isTrue);
+      expect(s().hasPayment, isTrue);
 
       final deleted = await controller.deletePayment();
       expect(deleted, isTrue);
-      expect(controller.hasPayment.value, isFalse);
-      expect(controller.paymentReceived.value, 0.0);
-      expect(controller.balanceDue, 3600.0);
+      expect(s().hasPayment, isFalse);
+      expect(s().paymentReceived, 0.0);
+      expect(s().balanceDue, 3600.0);
     });
 
     test('Payment persists and reloads across controller instances', () async {
@@ -104,17 +117,13 @@ void main() {
         note: 'GPay Ref #987654',
       );
 
-      // Create a fresh controller with same customer & month
-      final newController = MonthlyEntriesController(api);
-      newController.customer.value = {'id': 'cust_123'};
-      newController.selectedYear.value = controller.selectedYear.value;
-      newController.selectedMonth.value = controller.selectedMonth.value;
-
+      // A fresh screen for the same customer (opens on the same, current month)
+      final (newController, fresh) = await open({'id': 'cust_123'});
       await newController.loadPayment();
 
-      expect(newController.hasPayment.value, isTrue);
-      expect(newController.paymentReceived.value, 1500.0);
-      expect(newController.paymentNote.value, 'GPay Ref #987654');
+      expect(fresh().hasPayment, isTrue);
+      expect(fresh().paymentReceived, 1500.0);
+      expect(fresh().paymentNote, 'GPay Ref #987654');
     });
   });
 }

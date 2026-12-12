@@ -253,9 +253,11 @@ void main() {
 
   testWidgets('monthly bill screen fits a 320dp phone at 1.3x text', (tester) async {
     smallPhone(tester);
+    final api = _FakeApi();
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     await tester.pumpWidget(withProviders(MaterialApp(
       home: MonthlyEntriesScreen(
-        api: _FakeApi(),
+        api: api,
         customer: {
           'id': 'c1',
           'customerNumber': '101',

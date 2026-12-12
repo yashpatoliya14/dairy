@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:dairy/ui/app_date_picker.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/features/entries/state/monthly_entries_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/resume_refresh.dart';
@@ -19,7 +19,7 @@ import 'package:dairy/features/plans/widgets/plan_widgets.dart';
 import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
 
 /// Full-screen monthly milk entry table for a single customer.
-class MonthlyEntriesScreen extends StatefulWidget {
+class MonthlyEntriesScreen extends ConsumerStatefulWidget {
   const MonthlyEntriesScreen({
     super.key,
     required this.api,
@@ -30,44 +30,29 @@ class MonthlyEntriesScreen extends StatefulWidget {
   final Map<String, dynamic> customer;
 
   @override
-  State<MonthlyEntriesScreen> createState() => _MonthlyEntriesScreenState();
+  ConsumerState<MonthlyEntriesScreen> createState() => _MonthlyEntriesScreenState();
 }
 
-class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with ResumeRefreshMixin {
-  late final MonthlyEntriesController controller;
+class _MonthlyEntriesScreenState extends ConsumerState<MonthlyEntriesScreen> with ResumeRefreshMixin {
+  late final _provider = monthlyEntriesProvider(widget.customer);
+  MonthlyEntriesNotifier get controller => ref.read(_provider.notifier);
+
+  /// This month's data. build() watches the provider, so the helpers it calls read it fresh.
+  MonthlyEntriesState get m => ref.read(_provider);
 
   @override
   void onAppResumed() => controller.loadMonth();
 
-  @override
-  void initState() {
-    super.initState();
-    final tagId = widget.customer['id'] ?? widget.customer['cid'] ?? '';
-    controller = Get.put(
-      MonthlyEntriesController(widget.api),
-      tag: 'monthly_$tagId',
-    );
-    controller.setCustomer(widget.customer);
-  }
-
-  @override
-  void dispose() {
-    final tagId = widget.customer['id'] ?? widget.customer['cid'] ?? '';
-    Get.delete<MonthlyEntriesController>(
-      tag: 'monthly_$tagId',
-    );
-    super.dispose();
-  }
 
   bool _sendingPdf = false;
 
   Future<void> _sendMonthlyPdf() async {
-    final c = controller;
+    final c = m;
     final phone = '${widget.customer['phoneNumber'] ?? ''}'.trim();
-    final month = _monthLabel(c.selectedMonth.value, c.selectedYear.value);
+    final month = _monthLabel(c.selectedMonth, c.selectedYear);
     final liters = <int, double>{};
     final amounts = <int, double>{};
-    for (var day = 1; day <= c.daysInMonth.value; day++) {
+    for (var day = 1; day <= c.daysInMonth; day++) {
       final e = c.entryForDay(day);
       if (e == null) continue;
       liters[day] = double.tryParse('${e['liters']}') ?? 0;
@@ -78,12 +63,12 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
     try {
       await sendMilkCardToWhatsApp(
         MilkCardData(
-          dairyName: c.dairyName.value,
-          dairyPhone: c.distributorPhone.value,
+          dairyName: c.dairyName,
+          dairyPhone: c.distributorPhone,
           customerName: '${widget.customer['name'] ?? ''}',
           customerNumber: '${widget.customer['uniqueNumber'] ?? ''}',
           monthLabel: month,
-          daysInMonth: c.daysInMonth.value,
+          daysInMonth: c.daysInMonth,
           litersByDay: liters,
           amountByDay: amounts,
           rate: c.effectiveRate,
@@ -92,12 +77,12 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
             for (final i in c.otherItems)
               ('${i['name']}', double.tryParse('${i['amount']}') ?? 0),
           ],
-          openingDue: c.grossPastDue.value,
-          openingAdvance: c.grossPastAdvance.value,
+          openingDue: c.grossPastDue,
+          openingAdvance: c.grossPastAdvance,
           monthBill: c.billTotalAmount,
-          paid: c.paymentReceived.value,
-          netDue: c.netBalanceDue.value,
-          netAdvance: c.netAdvance.value,
+          paid: c.paymentReceived,
+          netDue: c.netBalanceDue,
+          netAdvance: c.netAdvance,
         ),
         phone: phone,
         text: '${widget.customer['name'] ?? ''} - $month milk card',
@@ -124,6 +109,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(_provider); // loads itself when first watched; gone when the screen closes
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -132,13 +118,13 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
-        title: AppHeaderTitle(icon: LucideIcons.receipt, child: Obx(() => Text(
+        title: AppHeaderTitle(icon: LucideIcons.receipt, child: Text(
           _monthLabel(
-            controller.selectedMonth.value,
-            controller.selectedYear.value,
+            m.selectedMonth,
+            m.selectedYear,
           ),
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ))),
+        )),
         actions: [
           IconButton(
             tooltip: T.t('Refresh'),
@@ -160,29 +146,29 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
           _buildMonthNav(context, cs),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Obx(() => DateSwitchProgressLine(active: controller.loading.value)),
+            child: DateSwitchProgressLine(active: m.loading),
           ),
           // Bill, balance and month calendar
           Expanded(
-            child: Obx(() {
+            child: Builder(builder: (context) {
               // First load: full loader. Month switch: keep the page, fade it, show the line.
-              if (controller.loading.value && controller.entries.isEmpty) {
+              if (m.loading && m.entries.isEmpty) {
                 return Center(
                   child: DairyMilkLoader(
                     size: 48,
                     message:
-                        'Loading ${_monthLabel(controller.selectedMonth.value, controller.selectedYear.value)}...',
+                        'Loading ${_monthLabel(m.selectedMonth, m.selectedYear)}...',
                   ),
                 );
               }
-              if (controller.error.isNotEmpty && controller.entries.isEmpty) {
+              if (m.error.isNotEmpty && m.entries.isEmpty) {
                 return _buildError(context);
               }
               return IgnorePointer(
-                ignoring: controller.loading.value,
+                ignoring: m.loading,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 150),
-                  opacity: controller.loading.value ? 0.35 : 1,
+                  opacity: m.loading ? 0.35 : 1,
                   child: RefreshIndicator(
                     onRefresh: controller.loadMonth,
                     child: _buildTable(context, cs),
@@ -193,14 +179,14 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
           ),
         ],
       ),
-      floatingActionButton: Obx(() {
-        if (controller.loading.value && controller.entries.isEmpty) {
+      floatingActionButton: Builder(builder: (context) {
+        if (m.loading && m.entries.isEmpty) {
           return const SizedBox.shrink();
         }
         return FloatingActionButton.extended(
           onPressed: () => _openPaymentEntrySheet(context),
           icon: Icon(
-            controller.hasPayment.value
+            m.hasPayment
                 ? LucideIcons.circleCheck
                 : LucideIcons.receipt,
             color: Colors.white,
@@ -227,12 +213,12 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
             radius: 20,
             backgroundColor: const Color(0xffdcefe3),
             child: Text(
-              controller.customerNumber.isNotEmpty &&
-                      controller.customerNumber != '—'
-                  ? controller.customerNumber
-                  : (controller.customerName.isEmpty
+              m.customerNumber.isNotEmpty &&
+                      m.customerNumber != '—'
+                  ? m.customerNumber
+                  : (m.customerName.isEmpty
                       ? '?'
-                      : controller.customerName[0].toUpperCase()),
+                      : m.customerName[0].toUpperCase()),
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Color(0xff2d7a55),
@@ -245,7 +231,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  controller.customerName,
+                  m.customerName,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
@@ -254,7 +240,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  '${T.t('Customer no.')} ${controller.customerNumber}',
+                  '${T.t('Customer no.')} ${m.customerNumber}',
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -280,23 +266,23 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Obx(() => IconButton(
+          IconButton(
             tooltip: T.t('Previous month'),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             iconSize: 18,
-            onPressed: controller.loading.value ? null : controller.previousMonth,
+            onPressed: m.loading ? null : controller.previousMonth,
             icon: const Icon(LucideIcons.chevronLeft),
-          )),
-          Obx(() => InkWell(
-            onTap: controller.loading.value ? null : () => _pickMonthYear(context),
+          ),
+          InkWell(
+            onTap: m.loading ? null : () => _pickMonthYear(context),
             borderRadius: BorderRadius.circular(6),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (controller.loading.value)
+                  if (m.loading)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: DairyMilkLoader.mini(size: 14),
@@ -308,8 +294,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
                     ),
                   Text(
                     _monthLabel(
-                      controller.selectedMonth.value,
-                      controller.selectedYear.value,
+                      m.selectedMonth,
+                      m.selectedYear,
                     ),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
@@ -320,15 +306,15 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
                 ],
               ),
             ),
-          )),
-          Obx(() => IconButton(
+          ),
+          IconButton(
             tooltip: T.t('Next month'),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             iconSize: 18,
-            onPressed: controller.loading.value ? null : controller.nextMonth,
+            onPressed: m.loading ? null : controller.nextMonth,
             icon: const Icon(LucideIcons.chevronRight),
-          )),
+          ),
         ],
       ),
     );
@@ -344,7 +330,7 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
             const Icon(Icons.cloud_off_outlined, size: 48, color: Colors.grey),
             const SizedBox(height: 12),
             Text(
-              controller.error.value,
+              m.error,
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade700),
             ),
@@ -367,19 +353,23 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
       children: [
         _buildSmallProfessionalBill(context, cs),
-        if (controller.otherItems.isNotEmpty) ...[
-          OtherItemsSection(controller: controller),
+        if (m.otherItems.isNotEmpty) ...[
+          OtherItemsSection(
+            items: m.otherItems,
+            total: m.otherItemsTotal,
+            onDelete: controller.deleteOtherItem,
+          ),
           const SizedBox(height: 8),
         ],
         BalanceOverviewCard(
-          year: controller.selectedYear.value,
-          month: controller.selectedMonth.value,
-          openingDue: controller.grossPastDue.value,
-          openingAdvance: controller.grossPastAdvance.value,
-          monthBill: controller.billTotalAmount,
-          paid: controller.paymentReceived.value,
-          netDue: controller.netBalanceDue.value,
-          netAdvance: controller.netAdvance.value,
+          year: m.selectedYear,
+          month: m.selectedMonth,
+          openingDue: m.grossPastDue,
+          openingAdvance: m.grossPastAdvance,
+          monthBill: m.billTotalAmount,
+          paid: m.paymentReceived,
+          netDue: m.netBalanceDue,
+          netAdvance: m.netAdvance,
         ),
         const SizedBox(height: 10),
         _buildCalendar(context),
@@ -390,16 +380,16 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
   /// Month grid: liters per collected day, red dash for missed past days.
   Widget _buildCalendar(BuildContext context) {
     const brand = Color(0xff2d7a55);
-    final year = controller.selectedYear.value;
-    final month = controller.selectedMonth.value;
-    final days = controller.daysInMonth.value;
+    final year = m.selectedYear;
+    final month = m.selectedMonth;
+    final days = m.daysInMonth;
     final now = DateTime.now();
     final leading = DateTime(year, month, 1).weekday % 7; // Sunday-first grid
     var collected = 0;
     var missed = 0;
     final cells = <Widget>[for (var i = 0; i < leading; i++) const SizedBox.shrink()];
     for (var day = 1; day <= days; day++) {
-      final entry = controller.entryForDay(day);
+      final entry = m.entryForDay(day);
       final liters = entry == null ? 0.0 : _asDouble(entry['liters']);
       final isPast = _isDayPast(day);
       final isToday = year == now.year && month == now.month && day == now.day;
@@ -519,11 +509,11 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
       v == v.roundToDouble() ? v.toStringAsFixed(1) : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
 
   Widget _buildSmallProfessionalBill(BuildContext context, ColorScheme cs) {
-    final daysInMonth = controller.daysInMonth.value;
-    final totalLiters = controller.totalLiters.value;
-    final totalAmount = controller.billTotalAmount;
-    final activeDays = controller.activeDeliveryDays;
-    final effectiveRate = controller.effectiveRate;
+    final daysInMonth = m.daysInMonth;
+    final totalLiters = m.totalLiters;
+    final totalAmount = m.billTotalAmount;
+    final activeDays = m.activeDeliveryDays;
+    final effectiveRate = m.effectiveRate;
 
     return Container(
       margin: const EdgeInsets.only(top: 4, bottom: 6),
@@ -649,8 +639,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
                               api: widget.api,
                               customer: widget.customer,
                               initialBillType: BillType.monthly,
-                              year: controller.selectedYear.value,
-                              month: controller.selectedMonth.value,
+                              year: m.selectedYear,
+                              month: m.selectedMonth,
                             );
                           },
                           icon: const Icon(LucideIcons.messageCircle, size: 15),
@@ -728,8 +718,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
   bool _isDayPast(int day) {
     final now = DateTime.now();
     final entryDate = DateTime(
-      controller.selectedYear.value,
-      controller.selectedMonth.value,
+      m.selectedYear,
+      m.selectedMonth,
       day,
     );
     return !entryDate.isAfter(now);
@@ -743,16 +733,16 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
     Map<String, dynamic>? existingEntry,
   ) async {
     final liters = existingEntry != null ? _asDouble(existingEntry['liters']) : 0.0;
-    final price = controller.customerDefaultPrice > 0
-        ? controller.customerDefaultPrice
-        : (existingEntry != null ? _asDouble(existingEntry['price']) : controller.customerDefaultPrice);
+    final price = m.customerDefaultPrice > 0
+        ? m.customerDefaultPrice
+        : (existingEntry != null ? _asDouble(existingEntry['price']) : m.customerDefaultPrice);
     await showMilkEntryDialog(
       context,
-      date: DateTime(controller.selectedYear.value, controller.selectedMonth.value, day),
-      customerId: controller.customerId,
-      name: controller.customerName,
-      number: controller.customerNumber,
-      defaultLiters: controller.customerDefaultLiters > 0 ? controller.customerDefaultLiters : 1.0,
+      date: DateTime(m.selectedYear, m.selectedMonth, day),
+      customerId: m.customerId,
+      name: m.customerName,
+      number: m.customerNumber,
+      defaultLiters: m.customerDefaultLiters > 0 ? m.customerDefaultLiters : 1.0,
       defaultPrice: price,
       existingEntry: liters > 0
           ? {'liters': liters, 'price': price, 'total': _asDouble(existingEntry!['total'], liters * price)}
@@ -766,8 +756,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
     final result = await showAppMonthPicker(
       context: context,
       initialDate: DateTime(
-        controller.selectedYear.value,
-        controller.selectedMonth.value,
+        m.selectedYear,
+        m.selectedMonth,
       ),
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1, 12),
@@ -780,8 +770,8 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
   Future<void> _openPaymentEntrySheet(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final monthName = _monthLabel(
-      controller.selectedMonth.value,
-      controller.selectedYear.value,
+      m.selectedMonth,
+      m.selectedYear,
     );
 
     await showModalBottomSheet<void>(
@@ -789,19 +779,19 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => PaymentEntrySheet(
-        customerName: controller.customerName,
-        month: controller.selectedMonth.value,
-        year: controller.selectedYear.value,
+        customerName: m.customerName,
+        month: m.selectedMonth,
+        year: m.selectedYear,
         monthName: monthName,
-        totalAmount: controller.billTotalAmount,
-        previousDue: controller.grossPastDue.value,
-        previousAdvance: controller.grossPastAdvance.value,
-        initialReceived: controller.hasPayment.value
-            ? controller.paymentReceived.value
+        totalAmount: m.billTotalAmount,
+        previousDue: m.grossPastDue,
+        previousAdvance: m.grossPastAdvance,
+        initialReceived: m.hasPayment
+            ? m.paymentReceived
             : null,
-        initialNote: controller.paymentNote.value,
-        initialDate: controller.paymentDate.value,
-        hasExistingPayment: controller.hasPayment.value,
+        initialNote: m.paymentNote,
+        initialDate: m.paymentDate,
+        hasExistingPayment: m.hasPayment,
         onSave: ({
           required double receivedAmount,
           String? note,
