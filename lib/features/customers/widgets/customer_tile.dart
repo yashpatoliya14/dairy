@@ -136,6 +136,115 @@ class CustomerTile extends StatelessWidget {
     if (updated == true) await onChanged();
   }
 
+  /// The card menu, placed over the ⋮ button the way PopupMenuButton places it. A
+  /// PopupMenuButton per card costs about 60 widgets; this costs about 25.
+  Future<void> _openMenu(BuildContext context, BuildContext buttonContext) async {
+    final button = buttonContext.findRenderObject() as RenderBox?;
+    final overlay = Navigator.of(buttonContext).overlay?.context.findRenderObject() as RenderBox?;
+    if (button == null || overlay == null) return;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(button.size.bottomRight(Offset.zero), ancestor: overlay),
+      ),
+      Offset.zero & overlay.size,
+    );
+    final value = await showMenu<String>(
+      context: buttonContext,
+      position: position,
+      constraints: const BoxConstraints(minWidth: 170),
+      items: [
+        PopupMenuItem(
+          value: 'bill_entries',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              LucideIcons.receiptText,
+              color: Color(0xff2d7a55),
+              size: 18,
+            ),
+            title: Text(
+              T.t('Bill & Entries'),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'whatsapp',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              LucideIcons.messageCircle,
+              color: Color(0xff25D366),
+              size: 18,
+            ),
+            title: Text(
+              T.t('WhatsApp Message'),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'edit',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.edit_outlined, size: 18),
+            title: Text(
+              T.t('Edit customer'),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'details',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_outline, size: 18),
+            title: Text(
+              T.t('View customer details'),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'delete',
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              LucideIcons.trash2,
+              color: Color(0xffdc2626),
+              size: 18,
+            ),
+            title: Text(
+              T.t('Delete customer'),
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xffdc2626),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (value == null || !context.mounted) return;
+    if (value == 'bill_entries' || value == 'milk_card' || value == 'monthly') {
+      _openBillAndEntries();
+    }
+    if (value == 'whatsapp') {
+      SendWhatsAppBillSheet.show(context, api: api, customer: customer);
+    }
+    if (value == 'edit') _edit(context);
+    if (value == 'details') _openDetails();
+    if (value == 'delete') _deleteCustomer(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final name =
@@ -373,121 +482,48 @@ class CustomerTile extends StatelessWidget {
                       ),
                     ),
 
-                    // Three-dot popup menu
-                    PopupMenuButton<String>(
-                      tooltip: T.t('More options'),
-                      icon: Icon(
-                        LucideIcons.moreVertical,
-                        size: 20,
-                        color: Colors.grey.shade600,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 170),
-                      onSelected: (value) {
-                        if (value == 'bill_entries' ||
-                            value == 'milk_card' ||
-                            value == 'monthly') {
-                          _openBillAndEntries();
-                        }
-                        if (value == 'whatsapp') {
-                          SendWhatsAppBillSheet.show(
-                            context,
-                            api: api,
-                            customer: customer,
-                          );
-                        }
-                        if (value == 'edit') _edit(context);
-                        if (value == 'details') _openDetails();
-                        if (value == 'delete') _deleteCustomer(context);
-                      },
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: 'bill_entries',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              LucideIcons.receiptText,
-                              color: Color(0xff2d7a55),
-                              size: 18,
-                            ),
-                            title: Text(
-                              T.t('Bill & Entries'),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'whatsapp',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              LucideIcons.messageCircle,
-                              color: Color(0xff25D366),
-                              size: 18,
-                            ),
-                            title: Text(
-                              T.t('WhatsApp Message'),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.edit_outlined, size: 18),
-                            title: Text(
-                              T.t('Edit customer'),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'details',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.person_outline, size: 18),
-                            title: Text(
-                              T.t('View customer details'),
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              LucideIcons.trash2,
-                              color: Color(0xffdc2626),
-                              size: 18,
-                            ),
-                            title: Text(
-                              T.t('Delete customer'),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xffdc2626),
-                                fontWeight: FontWeight.w600,
+                    // Three-dot menu (light: a plain ink button, see _openMenu)
+                    Builder(
+                      builder: (buttonContext) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: () => _openMenu(context, buttonContext),
+                        child: Semantics(
+                          button: true,
+                          label: T.t('More options'),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                highlightColor: Colors.transparent,
+                                splashColor: _pressed(Colors.grey.shade600),
+                                overlayColor: _overlay(Colors.grey.shade600),
+                                onTap: () => _openMenu(context, buttonContext),
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Icon(
+                                    LucideIcons.moreVertical,
+                                    size: 20,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
 
                 const SizedBox(height: 10),
-                const Divider(
+                const SizedBox(
                   height: 1,
-                  thickness: 1,
-                  color: Color(0xfff1f5f9),
+                  width: double.infinity,
+                  child: ColoredBox(color: Color(0xfff1f5f9)),
                 ),
 
                 // Footer: balance on the left, compact actions on the right (own line when narrow).
@@ -503,73 +539,43 @@ class CustomerTile extends StatelessWidget {
                       children: [
                         // Small phones: icon only (with its name as tooltip), so the Entry button keeps its room.
                         if (MediaQuery.sizeOf(context).width < 360)
-                          IconButton(
-                            onPressed: _openDetails,
+                          _CardButton(
+                            onTap: _openDetails,
                             tooltip: T.t('Details'),
-                            style: IconButton.styleFrom(
-                              foregroundColor: const Color(0xff475569),
-                              minimumSize: const Size(34, 34),
-                              padding: EdgeInsets.zero,
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            icon: const Icon(LucideIcons.user, size: 16),
+                            icon: LucideIcons.user,
+                            iconSize: 16,
+                            foreground: const Color(0xff475569),
+                            padding: EdgeInsets.zero,
                           )
                         else
-                          TextButton.icon(
-                            onPressed: _openDetails,
-                            style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xff475569),
-                              minimumSize: const Size(0, 34),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              visualDensity: VisualDensity.standard,
-                              textStyle: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                          _CardButton(
+                            onTap: _openDetails,
+                            icon: LucideIcons.user,
+                            label: T.t('Details'),
+                            foreground: const Color(0xff475569),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            textStyle: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
                             ),
-                            icon: const Icon(LucideIcons.user, size: 15),
-                            label: Text(T.t('Details')),
                           ),
                         const SizedBox(width: 4),
                         // Today's milk: a quiet "✓ 2.5 L" once saved, otherwise the primary Entry action.
-                        FilledButton.icon(
-                          onPressed: () => _addMilk(context),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            tapTargetSize: MaterialTapTargetSize.padded,
-                            visualDensity: VisualDensity.standard,
-                            elevation: 0,
-                            backgroundColor: hasToday
-                                ? const Color(0xffe8f3ec)
-                                : const Color(0xff2d7a55),
-                            foregroundColor: hasToday
-                                ? const Color(0xff1b4d36)
-                                : Colors.white,
-                            textStyle: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.1,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          icon: Icon(
-                            hasToday ? LucideIcons.check : LucideIcons.plus,
-                            size: 15,
-                          ),
-                          label: Text(
-                            hasToday ? '${formatLiters(todayLiters)} L' : T.t('Entry'),
+                        _CardButton(
+                          onTap: () => _addMilk(context),
+                          icon: hasToday ? LucideIcons.check : LucideIcons.plus,
+                          label: hasToday ? '${formatLiters(todayLiters)} L' : T.t('Entry'),
+                          background: hasToday
+                              ? const Color(0xffe8f3ec)
+                              : const Color(0xff2d7a55),
+                          foreground: hasToday
+                              ? const Color(0xff1b4d36)
+                              : Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          textStyle: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.1,
                           ),
                         ),
                       ],
@@ -582,5 +588,96 @@ class CustomerTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Color _pressed(Color foreground) => foreground.withValues(alpha: 0.1);
+
+/// Hover and press shades of [foreground], as Material buttons draw them.
+WidgetStateProperty<Color?> _overlay(Color foreground) => WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.pressed) || states.contains(WidgetState.focused)) return _pressed(foreground);
+      if (states.contains(WidgetState.hovered)) return foreground.withValues(alpha: 0.08);
+      return null;
+    });
+
+/// A card footer button that looks like the TextButton / FilledButton it replaced: 34 dp tall,
+/// 8 dp corners, a 48 dp touch area, the same ripple. It draws on the card's own Material, so it
+/// costs about half the widgets, which keeps a long customer list smooth to scroll.
+class _CardButton extends StatelessWidget {
+  const _CardButton({
+    required this.onTap,
+    required this.icon,
+    required this.foreground,
+    required this.padding,
+    this.label,
+    this.tooltip,
+    this.background,
+    this.iconSize = 15,
+    this.textStyle = const TextStyle(fontSize: 12.5),
+  });
+
+  final VoidCallback onTap;
+  final IconData icon;
+  final Color foreground;
+  final EdgeInsetsGeometry padding;
+  final String? label;
+  final String? tooltip; // icon-only buttons
+  final Color? background;
+  final double iconSize;
+  final TextStyle textStyle;
+
+  static const _radius = BorderRadius.all(Radius.circular(8));
+
+  @override
+  Widget build(BuildContext context) {
+    Widget content = Icon(icon, size: iconSize, color: foreground);
+    if (label != null) {
+      // Icon-to-text gap: 8, shrinking to 4 for large text, like Material's icon buttons.
+      final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0) - 1.0;
+      content = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8 - 4 * scale,
+        children: [content, Flexible(child: Text(label!))],
+      );
+    }
+    Widget button = InkWell(
+      onTap: onTap,
+      borderRadius: _radius,
+      highlightColor: Colors.transparent,
+      splashColor: _pressed(foreground),
+      overlayColor: _overlay(foreground),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: label == null ? 34 : 0, minHeight: 34),
+        child: Padding(
+          padding: padding,
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DefaultTextStyle(style: textStyle.copyWith(color: foreground), child: content),
+          ),
+        ),
+      ),
+    );
+    if (background != null) {
+      button = Ink(
+        decoration: BoxDecoration(color: background, borderRadius: _radius),
+        child: button,
+      );
+    }
+    button = GestureDetector(
+      // Taps just outside the visible button still count (48 dp touch area).
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Semantics(button: true, label: label == null ? tooltip : null, child: button),
+        ),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }

@@ -33,3 +33,18 @@ What changed:
 - Loader animations repaint on their own layer.
 - Large server replies and saved copies (48 KB or more) are parsed off the UI thread (`core/utils/json.dart`).
   The test engine cannot show this; it matters on a phone with hundreds of customers.
+
+## Lighter customer cards
+
+A card went from 253 widgets to 192: its ⋮ menu, Details and Entry buttons are drawn on the card's own
+Material (`_CardButton` in `customer_tile.dart`) instead of a full Material button each. It looks the same
+(the before/after render is byte-identical) and keeps the 48 dp touch area.
+
+| Step | Before: ms / rebuilds | After: ms / rebuilds |
+|---|---|---|
+| open app (dashboard) | 4411.0 / 1045 | 2149.8 / 1045 |
+| switch to Customers tab | 463.4 / 876 | 283.8 / 888 |
+| type one letter in search (2 edits) | 724.4 / 1944 | 276.3 / 1416 |
+| scroll customer list (1 fling) | 1616.8 / 2942 | 615.3 / 2010 |
+| switch to Messages tab | 902.4 / 1824 | 467.9 / 1824 |
+| switch to Home tab | 353.9 / 898 | 172.1 / 916 |
