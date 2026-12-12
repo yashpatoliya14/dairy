@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/widgets/plan_widgets.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/features/plans/widgets/plan_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

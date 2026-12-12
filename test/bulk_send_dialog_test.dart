@@ -1,8 +1,8 @@
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/views/plans_screen.dart';
-import 'package:dairy/widgets/send_whatsapp_bill_sheet.dart';
-import 'package:dairy/widgets/whatsapp_messaging_screen.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/features/plans/screens/plans_screen.dart';
+import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
+import 'package:dairy/features/messages/screens/whatsapp_messaging_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

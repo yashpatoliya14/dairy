@@ -1,6 +1,6 @@
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/controllers/monthly_entries_controller.dart';
-import 'package:dairy/services/api_service.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

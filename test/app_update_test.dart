@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/services/app_update_service.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/features/app_update/app_update_service.dart';
 
 void main() {
   group('AppUpdateService & Version Comparison Tests', () {

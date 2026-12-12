@@ -1,4 +1,4 @@
-import 'package:dairy/services/customer_search.dart';
+import 'package:dairy/features/customers/customer_search.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,5 +1,5 @@
-import 'package:dairy/services/milk_card_pdf.dart';
-import 'package:dairy/widgets/send_whatsapp_bill_sheet.dart';
+import 'package:dairy/features/milk_card/milk_card_pdf.dart';
+import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

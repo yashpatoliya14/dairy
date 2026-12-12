@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:dairy/services/milk_card_pdf.dart';
+import 'package:dairy/features/milk_card/milk_card_pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Light-blue card with a name line, a 200px checkerboard "QR" and a UPI text line.

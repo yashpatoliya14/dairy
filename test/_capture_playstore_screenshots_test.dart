@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/views/plans_screen.dart';
-import 'package:dairy/widgets/daily_collection_screen.dart';
-import 'package:dairy/widgets/dashboard_screen.dart';
-import 'package:dairy/widgets/monthly_entries_screen.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/features/plans/screens/plans_screen.dart';
+import 'package:dairy/features/entries/screens/daily_collection_screen.dart';
+import 'package:dairy/features/dashboard/screens/dashboard_screen.dart';
+import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

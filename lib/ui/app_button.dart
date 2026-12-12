@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'tokens.dart';
+import 'package:dairy/ui/tokens.dart';
 
 /// What a button is for. Use one [primary] per screen area; the rest are secondary.
 enum AppButtonVariant {

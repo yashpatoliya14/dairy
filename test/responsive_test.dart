@@ -1,9 +1,9 @@
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/main.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/services/app_language.dart';
-import 'package:dairy/services/resume_refresh.dart';
-import 'package:dairy/widgets/monthly_entries_screen.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/app/home_shell.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/l10n/app_language.dart';
+import 'package:dairy/core/services/resume_refresh.dart';
+import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

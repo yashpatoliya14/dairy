@@ -1,5 +1,5 @@
-import 'package:dairy/main.dart';
-import 'package:dairy/services/api_service.dart';
+import 'package:dairy/features/auth/screens/google_setup_page.dart';
+import 'package:dairy/core/api/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

@@ -4,10 +4,10 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/services/notification_service.dart';
-import 'package:dairy/views/bulk_add_customers_screen.dart';
-import 'package:dairy/widgets/reminder_settings_sheet.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/services/notification_service.dart';
+import 'package:dairy/features/customers/screens/bulk_add_customers_screen.dart';
+import 'package:dairy/features/settings/widgets/reminder_settings_sheet.dart';
 
 class _StubApiService extends ApiService {
   _StubApiService() : super(baseUrl: 'http://localhost:3000');

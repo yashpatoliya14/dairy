@@ -43,7 +43,7 @@ This skill details the architecture and step-by-step workflow for distributing a
 
 1. **Client Version Constants**:
    - `dairy/pubspec.yaml`: `version: X.Y.Z+B` (e.g., `1.0.2+3`)
-   - `dairy/lib/services/app_update_service.dart`:
+   - `dairy/lib/features/app_update/app_update_service.dart`:
      - `static const String currentVersion = 'X.Y.Z';`
      - `static const int currentBuildNumber = B;`
 
@@ -76,7 +76,7 @@ Whenever building a feature, making a bugfix, or releasing an update to DairyDes
    ```yaml
    version: 1.0.2+3 # Bump semantic version and build number
    ```
-2. Edit `dairy/lib/services/app_update_service.dart`:
+2. Edit `dairy/lib/features/app_update/app_update_service.dart`:
    ```dart
    static const String currentVersion = '1.0.2';
    static const int currentBuildNumber = 3;

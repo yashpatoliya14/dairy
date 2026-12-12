@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'app_button.dart';
-import 'tokens.dart';
+import 'package:dairy/ui/app_button.dart';
+import 'package:dairy/ui/tokens.dart';
 
 /// The app's one dialog: a toned icon badge, title, message or custom content, and AppButton actions.
 class AppDialog extends StatelessWidget {

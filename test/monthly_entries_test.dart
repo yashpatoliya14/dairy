@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:dairy/controllers/monthly_entries_controller.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/services/app_language.dart';
-import 'package:dairy/widgets/monthly_entries_screen.dart';
+import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/l10n/app_language.dart';
+import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 
 class MockApiService extends ApiService {
   MockApiService() : super(baseUrl: 'http://localhost:3000');

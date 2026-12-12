@@ -1,4 +1,4 @@
-import 'package:dairy/widgets/paged_list_view.dart';
+import 'package:dairy/ui/paged_list_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

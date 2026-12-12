@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'tokens.dart';
+import 'package:dairy/ui/tokens.dart';
 
 /// The app's one card: white, rounded, thin border, soft shadow. Optional tap and selected state.
 class AppCard extends StatelessWidget {

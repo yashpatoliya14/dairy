@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'tokens.dart';
+import 'package:dairy/ui/tokens.dart';
 
 /// App bar title used on every screen: a soft white icon badge, then the title (or a custom
 /// [child], e.g. a title with a subtitle). Colours and sizes come from the app bar theme.

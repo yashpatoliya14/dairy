@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:get/get.dart';
 
-import 'package:dairy/main.dart';
+import 'package:dairy/app/app.dart';
 
 void main() {
   setUp(() {

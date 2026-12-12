@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dairy/main.dart';
-import 'package:dairy/services/app_language.dart';
+import 'package:dairy/core/utils/phone.dart';
+import 'package:dairy/core/l10n/app_language.dart';
 
 bool isValidEmailForTest(String email) {
   final trimmed = email.trim().toLowerCase();

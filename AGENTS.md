@@ -35,7 +35,7 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 ## Mandatory Mobile OTA Version & Background Update Protocol
 
 Whenever modifying, fixing, or adding any feature to the Flutter mobile app (\dairy/\):
-1. **Bump Version**: In \dairy/pubspec.yaml\ (bump \ersion: X.Y.Z+B\) and in \dairy/lib/services/app_update_service.dart\ (\currentVersion\, \currentBuildNumber\).
+1. **Bump Version**: In \dairy/pubspec.yaml\ (bump \ersion: X.Y.Z+B\) and in \dairy/lib/features/app_update/app_update_service.dart\ (\currentVersion\, \currentBuildNumber\).
 2. **Sync Backend Config**: In \ackend/src/app.service.ts\ (and \pp.controller.spec.ts\), update \latestVersion\, \uildNumber\, \minSupportedVersion\, \orceUpdate: true\, and user-facing eleaseNotes\.
 3. **Mandatory Dashboard Gate**: An outdated APK MUST NOT display the dashboard. \DashboardController.load()\ checks for updates on startup, halts loading if outdated, and presents the full-screen \AppUpdateScreen\.
 4. **Compile & Publish**: Run \lutter build apk --release\, copy to \dairy/release/app-release.apk\, publish GitHub Release via \gh release create\, commit backend changes to GitHub, and trigger Render deploy.

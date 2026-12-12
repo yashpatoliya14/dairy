@@ -1,4 +1,4 @@
-import 'package:dairy/widgets/saved_tick.dart';
+import 'package:dairy/ui/saved_tick.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

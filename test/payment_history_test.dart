@@ -1,6 +1,6 @@
-import 'package:dairy/services/api_service.dart';
+import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/views/payment_history_screen.dart';
+import 'package:dairy/features/plans/screens/payment_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

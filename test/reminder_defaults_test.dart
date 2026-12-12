@@ -1,4 +1,4 @@
-import 'package:dairy/services/notification_service.dart';
+import 'package:dairy/core/services/notification_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

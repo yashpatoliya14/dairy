@@ -2,8 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:get/get.dart';
-import 'package:dairy/main.dart';
-import 'package:dairy/services/api_service.dart';
+import 'package:dairy/features/auth/screens/forgot_password_page.dart';
+import 'package:dairy/features/auth/screens/reset_password_page.dart';
+import 'package:dairy/core/api/api_service.dart';
 
 void main() {
   setUp(() {

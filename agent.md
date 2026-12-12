@@ -22,7 +22,7 @@ Order matters: installed apps force-update within a minute of the backend going 
 
 1. Bump version in **all** of:
    - `pubspec.yaml` → `version: X.Y.Z+B`
-   - `lib/services/app_update_service.dart` → `currentVersion`, `currentBuildNumber`
+   - `lib/features/app_update/app_update_service.dart` → `currentVersion`, `currentBuildNumber`
    - `test/milk_reentry_whatsapp_test.dart` (asserts the version)
    - backend `src/app.service.ts` → `latestVersion`, `buildNumber`, `minSupportedVersion`, title, `releaseNotes`, `downloadUrl`
    - backend `src/app.controller.spec.ts`
@@ -43,12 +43,12 @@ Schema changes go in `src/migrations/run-migration.ts` (idempotent SQL, runs at 
 
 ## 4. Features and flows
 
-### Dashboard (`lib/widgets/dashboard_screen.dart`, `DashboardController`)
+### Dashboard (`lib/features/dashboard/screens/dashboard_screen.dart`, `DashboardController`)
 - Startup shows **cached** data instantly (`SharedPreferences`), then refreshes via one `GET /customers/bootstrap` (profile, settings, customers with balances, today's summary). Only a first launch waits on the network.
 - Four KPI cards: Total Milk, Total Amount, Collection Progress, Messages — values only, no subtitle lines.
 - Date switcher (prev / calendar / today / next): sets `dateLoading`, shows `DateSwitchProgressLine`, fades the figures and shows a spinner; a slow response for an older date is dropped.
 
-### Milk entry sheet (`lib/widgets/milk_entry_dialog.dart` → `showMilkEntryDialog`)
+### Milk entry sheet (`lib/features/entries/widgets/milk_entry_dialog.dart` → `showMilkEntryDialog`)
 Shared by Daily Collection and the customer list. Opens from the bottom and scrolls.
 - If the customer already has milk that day: **Add Entry** (sum with earlier liters) or **Replace Entry** (set new total). Backend does this in one upsert: `INSERT … ON CONFLICT (cid, entry_date)`.
 - Liters stepper (±0.25), price per liter, live "Final Today" preview.
@@ -63,13 +63,13 @@ Shared by Daily Collection and the customer list. Opens from the bottom and scro
 ### Bills & balance
 - **Ledger** (`dairy-backend/src/customers/billing.utils.ts → calculateCustomerLedger`) walks months oldest → newest: payment first clears older due, then this month; any extra becomes advance used by the next month. Tests in `billing-calculations.spec.ts` pin the carry-forward cases.
 - Customer list and monthly bills sum past months **in SQL** (`ledgerEntriesByCustomer`) instead of loading every entry.
-- **Balance Overview** (`lib/widgets/balance_overview_card.dart`), shown last on the customer page and after the bill boxes on the monthly screen: Previous Due (month) *or* Advance from (month), This Month Bill, Paid This Month — plain amounts, no minus signs — then a line and the resulting **Due** (added to next month) / **Advance** (used next month) / **Settled**.
-- **Monthly screen** (`lib/widgets/monthly_entries_screen.dart`): bill card (Total Liters, Rate, Delivery Days, Total Amount + Send WhatsApp Bill) → Other Items Purchased → Balance Overview → **calendar month grid** (liters per collected day, red dash for missed past days, today circled; tap a date to add/edit). Payment entry is the floating button.
+- **Balance Overview** (`lib/features/payments/widgets/balance_overview_card.dart`), shown last on the customer page and after the bill boxes on the monthly screen: Previous Due (month) *or* Advance from (month), This Month Bill, Paid This Month — plain amounts, no minus signs — then a line and the resulting **Due** (added to next month) / **Advance** (used next month) / **Settled**.
+- **Monthly screen** (`lib/features/entries/screens/monthly_entries_screen.dart`): bill card (Total Liters, Rate, Delivery Days, Total Amount + Send WhatsApp Bill) → Other Items Purchased → Balance Overview → **calendar month grid** (liters per collected day, red dash for missed past days, today circled; tap a date to add/edit). Payment entry is the floating button.
 
 ### Customers
 - One form for add and edit (`CreateCustomerPage`, `EditCustomerPage` wraps it): Contact (name, phone) and Daily milk (liters, price, live daily amount).
 - **Phone rule** (`toIndianMobile`): `+91 98765 43210`, `919876543210`, `098765 43210` → `9876543210`; stored as `+91XXXXXXXXXX`. Stripping happens only past 10 digits, so typing "+91…" key by key ends correct.
-- **Search rule** (`lib/services/customer_search.dart`, used by every list): a number (`5`, `#5`, `૫`) matches the assigned customer number exactly (leading zeros ignored) plus names containing that number; plain text matches the name only; phone numbers are never searched.
+- **Search rule** (`lib/features/customers/customer_search.dart`, used by every list): a number (`5`, `#5`, `૫`) matches the assigned customer number exactly (leading zeros ignored) plus names containing that number; plain text matches the name only; phone numbers are never searched.
 
 ### Messages (WhatsApp)
 - Tabs: Entries Done, Sent, All (+ Failed when any). Opens on Entries Done if any entry is unsent, else Sent.
@@ -77,10 +77,10 @@ Shared by Daily Collection and the customer list. Opens from the bottom and scro
 - Daily and monthly bills use fixed WhatsApp templates (`daily_milk_delivery_update`, `dairy_milk_bill_update`), so item names cannot appear in them — only totals.
 
 ### Calendars
-Every date picker uses `showAppDatePicker` (`lib/widgets/app_date_picker.dart`, app palette, same parameters as `showDatePicker`). Every date/month switcher shows `DateSwitchProgressLine` while loading.
+Every date picker uses `showAppDatePicker` (`lib/ui/app_date_picker.dart`, app palette, same parameters as `showDatePicker`). Every date/month switcher shows `DateSwitchProgressLine` while loading.
 
 ### Languages
-English, Hindi, Gujarati via `T.t('English text')` (`lib/services/app_language.dart`); missing keys fall back to English. Keys must be unique per language map (duplicates break the build).
+English, Hindi, Gujarati via `T.t('English text')` (`lib/core/l10n/app_language.dart`); missing keys fall back to English. Keys must be unique per language map (duplicates break the build).
 
 ## 5. Performance rules learned
 - Each query costs ~100 ms (DB in Singapore). Prefer one query over several: upserts, `GROUP BY` sums, `Promise.all` for independent reads.

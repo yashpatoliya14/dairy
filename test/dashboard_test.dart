@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:dairy/controllers/dashboard_controller.dart';
-import 'package:dairy/services/api_service.dart';
-import 'package:dairy/services/app_language.dart';
-import 'package:dairy/widgets/milk_entry_dialog.dart';
+import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/core/l10n/app_language.dart';
+import 'package:dairy/features/entries/widgets/milk_entry_dialog.dart';
 
 class _FakeApiService extends ApiService {
   _FakeApiService() : super(baseUrl: 'http://localhost:3000');

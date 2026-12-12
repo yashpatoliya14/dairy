@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dairy/services/voice_entry_parser.dart';
+import 'package:dairy/features/voice_entry/voice_entry_parser.dart';
 
 void main() {
   final customers = <Map<String, dynamic>>[

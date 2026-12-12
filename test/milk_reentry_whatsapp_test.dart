@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dairy/services/app_update_service.dart';
-import 'package:dairy/services/app_language.dart';
+import 'package:dairy/features/app_update/app_update_service.dart';
+import 'package:dairy/core/l10n/app_language.dart';
 
 void main() {
   group('Milk Re-entry & WhatsApp Tests', () {

@@ -1,50 +1,38 @@
 ---
 name: flutter-dairy-refactor
 description: >-
-  Architectural patterns, GetX state management, offline-first sync, and modular refactoring guide
+  Architectural patterns, Riverpod state management (migrating from GetX), offline-first sync, and modular refactoring guide
   for the DairyDesk Flutter mobile app. Use when editing or refactoring Flutter code in dairy/,
   splitting large widget files, managing local storage, or handling offline milk entry collection.
 ---
 
 # DairyDesk Flutter App Architecture & Refactoring Skill
 
-This skill guides development, state management, offline caching, and refactoring for the DairyDesk Flutter application (`d:\Recap_Milk_MAnagement\dairy`).
+This skill guides development, state management, offline caching, and refactoring for the DairyDesk Flutter application (`dairy/`).
 
-## Architecture & State Management (GetX)
-
-The app utilizes **GetX** (`get: ^4.7.3`) for state management, dependency injection, and navigation.
-
-### Clean Project Directory Structure
+## Folder structure (feature-first)
 ```text
 lib/
-├── controllers/          # GetxControllers (Auth, Customer, MilkEntry, Billing)
-├── models/               # Data classes & JSON serialization
-├── services/             # Http API clients, Local Storage, WhatsApp Launcher
-├── views/                # Screen widgets (Dashboard, EntryScreen, CustomerList)
-├── widgets/              # Reusable UI components (MetricCard, ShiftSelector)
-├── routes/               # AppRoutes and GetPages
-└── main.dart             # App initialization and runApp() only
+├── main.dart             # startup only: orientation, notifications, error widget, runApp
+├── app/                  # DairyApp, theme, home shell (bottom bar), app-wide controller
+├── core/                 # api/ (ApiService), l10n/ (T.t translations), services/, utils/ (phone, format, validators)
+├── ui/                   # design system and shared widgets: tokens, buttons, dialogs, header,
+│                         #   openPage/closePage, loader, date picker, paged list, states, settings tiles
+└── features/<feature>/   # auth, dashboard, customers, entries, payments, messages, milk_card,
+    ├── screens/          #   plans, settings, voice_entry, app_update
+    ├── widgets/
+    └── state/            # controllers / providers for that feature
 ```
+- A widget used by two or more features goes in `ui/`; anything else stays in its feature.
+- Navigate with `openPage` / `closePage` (`ui/app_nav.dart`), never `Get.to` / `Get.back`.
 
----
-
-## Refactoring Guidelines: De-monolithing `main.dart`
-
-> [!IMPORTANT]
-> Keep `main.dart` lean (< 100 lines). It should only initialize bindings, setup themes, and launch `GetMaterialApp`.
-
-1. **Extract Screens into Views**:
-   - Move collection screens, customer registers, and settings into `lib/views/<feature>/`.
-2. **Extract Business Logic into Controllers**:
-   - Any `setState()` or API calling logic in stateful widgets belongs in a `GetxController`.
-   - Use reactive variables (`.obs`) for reactive updates:
-     ```dart
-     class MilkEntryController extends GetxController {
-       var liters = 0.0.obs;
-       var rate = 60.0.obs;
-       double get total => (liters.value * rate.value);
-     }
-     ```
+## State management: Riverpod (migration in progress)
+- Target: `flutter_riverpod` 3 (`Notifier` / `AsyncNotifier`, no code generation). New state goes in
+  `features/<feature>/state/` as providers; widgets watch only what they show (`ref.watch(p.select(...))`).
+- Until each feature is migrated, its GetX controller (`app/app_controller.dart`,
+  `features/dashboard/state/dashboard_controller.dart`, `features/entries/state/monthly_entries_controller.dart`)
+  stays the source of truth: do not add new GetX controllers or `.obs` fields.
+- Speed check: `flutter test test_perf/perf_baseline_test.dart`, compared with `test_perf/BASELINE.md`.
 
 ---
 

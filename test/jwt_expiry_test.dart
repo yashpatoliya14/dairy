@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dairy/services/api_service.dart';
+import 'package:dairy/core/api/api_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

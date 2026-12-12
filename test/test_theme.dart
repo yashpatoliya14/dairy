@@ -1,4 +1,4 @@
-import 'package:dairy/main.dart' show appTheme;
+import 'package:dairy/app/theme.dart' show appTheme;
 import 'package:flutter/material.dart';
 
 /// The app's real theme (button sizes, cards, inputs) for widget tests.

@@ -1,4 +1,4 @@
-import 'package:dairy/main.dart';
+import 'package:dairy/core/utils/phone.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
