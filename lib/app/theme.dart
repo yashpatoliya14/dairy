@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransition;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -79,6 +80,27 @@ TextTheme _buildTextTheme(String language) {
   );
 }
 
+/// Pages slide in from the right (the iOS style the app has always used), on every platform,
+/// without the iOS edge-swipe to go back.
+class _SlideTransitions extends PageTransitionsBuilder {
+  const _SlideTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      CupertinoPageTransition(
+        primaryRouteAnimation: animation,
+        secondaryRouteAnimation: secondaryAnimation,
+        linearTransition: false,
+        child: child,
+      );
+}
+
 /// The app theme, shared with widget tests so they lay out like the real app
 /// (e.g. FilledButton's full-width minimum size).
 ThemeData appTheme(String currentLang) => ThemeData(
@@ -87,6 +109,11 @@ ThemeData appTheme(String currentLang) => ThemeData(
     primary: AppColors.brandDark,
   ),
   scaffoldBackgroundColor: AppColors.page,
+  pageTransitionsTheme: PageTransitionsTheme(
+    builders: {
+      for (final p in TargetPlatform.values) p: const _SlideTransitions(),
+    },
+  ),
   textTheme: _buildTextTheme(currentLang),
   appBarTheme: const AppBarTheme(
     centerTitle: false,

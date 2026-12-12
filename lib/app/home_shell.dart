@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -179,7 +178,9 @@ class _DashboardState extends ConsumerState<Dashboard> {
   Widget build(BuildContext context) {
     final order = ref.watch(navOrderProvider);
     final updateService = ref.watch(appUpdateServiceProvider);
-    return Obx(() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([updateService.latestInfo, updateService.hasUpdate]),
+      builder: (context, _) {
       final updateInfo = updateService.latestInfo.value;
       if (updateService.hasUpdate.value && updateInfo != null) {
         return AppUpdateScreen(

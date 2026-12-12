@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
 import 'dart:async';
 
@@ -9,6 +8,7 @@ import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/auth/screens/milk_defaults_setup_page.dart';
 import 'package:dairy/features/auth/widgets/code_page.dart';
 import 'package:dairy/features/auth/widgets/auth_message.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class VerifyEmailPage extends StatefulWidget {
   const VerifyEmailPage({super.key, required this.api, required this.email});
@@ -57,7 +57,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     try {
       await widget.api.verifyEmail(widget.email, code.text.trim());
       // A just-verified email is a new account: ask its milk defaults first.
-      if (mounted) Get.offAll(() => MilkDefaultsSetupPage(api: widget.api));
+      if (mounted) replaceAllPages(() => MilkDefaultsSetupPage(api: widget.api));
     } catch (error) {
       if (mounted) showAuthMessage(context, error);
     } finally {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -14,6 +13,7 @@ import 'package:dairy/core/utils/validators.dart';
 import 'package:dairy/app/app.dart';
 import 'package:dairy/features/auth/screens/milk_defaults_setup_page.dart';
 import 'package:dairy/features/auth/widgets/auth_message.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 /// After Google sign-in: name (prefilled from Google), dairy name and mobile, until the account has a mobile.
 /// With [setupToken] (a new Google email) the account is created only when this page is submitted.
@@ -63,7 +63,7 @@ class _GoogleSetupPageState extends State<GoogleSetupPage> {
           dairyName: dairyName.text.trim(),
           phoneNumber: phone.text.trim(),
         );
-        Get.offAll(() => MilkDefaultsSetupPage(api: widget.api));
+        replaceAllPages(() => MilkDefaultsSetupPage(api: widget.api));
       } else {
         await widget.api.updateProfile(
           firstName: firstName.text.trim(),

@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/app/providers.dart';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
-import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/entries/widgets/milk_entry_dialog.dart';
 import 'test_scope.dart';
 
@@ -165,8 +163,6 @@ void main() {
     });
   });
   testWidgets('first entry of the day saves as replace, so a retry or a 2nd phone cannot double it', (tester) async {
-    Get.put(AppLanguageController());
-    addTearDown(Get.reset);
     final fakeApi = _FakeApiService();
     _dashboard(fakeApi);
     await tester.pumpWidget(withProviders(MaterialApp(

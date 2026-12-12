@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:dairy/ui/app_date_picker.dart';
@@ -234,7 +233,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   }
 
   String _buildQuickMessage(Map<String, dynamic> item) {
-    final currentLang = Get.find<AppLanguageController>().language.value;
+    final currentLang = T.current;
     final customer = item['customer'] as Map? ?? {};
     final entry = item['entry'] as Map?;
 
@@ -364,8 +363,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
     }
   }
 
-  String? get _appLanguage =>
-      Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : null;
+  String? get _appLanguage => T.current;
 
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
     final noDaily = !(dashboardStateOrNull()?.dailyMessagesAllowed ?? true);
@@ -601,9 +599,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
   /// the selected date (monthly = its whole month). Keeps going if the user leaves the screen.
   Future<void> _sendBulkBills(BillType type, List<Map<String, dynamic>> items) async {
     final day = _selectedDate;
-    final lang = Get.isRegistered<AppLanguageController>()
-        ? Get.find<AppLanguageController>().language.value
-        : 'en';
+    final lang = T.current;
     final monthLabel = billMonthLabel(day);
     var sent = 0, failed = 0, skipped = 0;
     String? planBlock;

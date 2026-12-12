@@ -7,10 +7,10 @@ import 'package:dairy/features/plans/widgets/plan_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 
 import 'test_theme.dart';
 import 'test_scope.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class _SlowApi extends ApiService {
   _SlowApi() : super(baseUrl: 'http://localhost:3000');
@@ -31,7 +31,6 @@ void main() {
   for (final scale in [1.0, 1.3]) {
   testWidgets('Change plan lays out with the app theme while the price loads (text $scale)', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = scale;
-    Get.testMode = true;
     resetAppContainer(overrides: [apiProvider.overrideWithValue(_SlowApi())]);
     final c = appContainer.read(dashboardProvider.notifier);
     tester.view.physicalSize = const Size(360 * 3, 800 * 3);
@@ -41,7 +40,7 @@ void main() {
       'periodMonths': 1, 'renewsAt': '2027-01-01T00:00:00.000Z', 'trialEndsAt': '2026-12-29T00:00:00.000Z',
       'features': {'monthly': true, 'biweekly': false, 'weekly': false, 'daily': false, 'qr': false},
     });
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.ensureVisible(find.text('Change plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change plan'));
@@ -50,7 +49,6 @@ void main() {
     }
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
     expect(find.text('Pay now'), findsOneWidget);
-    Get.reset();
     tester.platformDispatcher.clearTextScaleFactorTestValue();
     tester.view.reset();
   });

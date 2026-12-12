@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -72,13 +71,12 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         password.text,
       );
       if (mounted) {
-        Get.offAll(() => AuthPage(api: widget.api, initialEmail: widget.email));
-        Get.snackbar(
+        replaceAllPages(() => AuthPage(api: widget.api, initialEmail: widget.email));
+        showSnack(
           T.t('Success'),
           T.t('Password reset successfully'),
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xff2d7a55),
-          colorText: Colors.white,
+          textColor: Colors.white,
           margin: const EdgeInsets.all(16),
         );
       }

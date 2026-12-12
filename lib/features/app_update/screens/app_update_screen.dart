@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class AppUpdateScreen extends StatelessWidget {
   const AppUpdateScreen({
@@ -247,7 +247,12 @@ class AppUpdateScreen extends StatelessWidget {
                   const Spacer(flex: 1),
 
                   // Primary action: auto-download progress, then Install / Retry
-                  Obx(() {
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      updateService.downloadStatus,
+                      updateService.downloadProgress,
+                    ]),
+                    builder: (context, _) {
                     final status = updateService.downloadStatus.value;
                     if (status == 'downloading') {
                       final pct = updateService.downloadProgress.value;
@@ -333,12 +338,11 @@ class AppUpdateScreen extends StatelessWidget {
                       Clipboard.setData(
                         ClipboardData(text: info.downloadUrl),
                       );
-                      Get.snackbar(
+                      showSnack(
                         T.t('Link Copied!'),
                         T.t('Direct APK download link copied to clipboard'),
-                        snackPosition: SnackPosition.BOTTOM,
                         backgroundColor: Colors.white,
-                        colorText: const Color(0xff0f3d28),
+                        textColor: const Color(0xff0f3d28),
                         duration: const Duration(seconds: 2),
                       );
                     },

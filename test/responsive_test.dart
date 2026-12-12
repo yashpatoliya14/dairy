@@ -2,17 +2,16 @@ import 'package:dairy/app/providers.dart';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/core/api/api_service.dart';
-import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/resume_refresh.dart';
 import 'package:dairy/features/entries/screens/monthly_entries_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_theme.dart';
 import 'test_scope.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 /// Renders the main screens on a small phone with large system text and fails on any overflow.
 class _FakeApi extends ApiService {
@@ -165,15 +164,13 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    Get.reset();
-    Get.put(AppLanguageController());
   });
 
   testWidgets('dashboard tabs fit a 320dp phone at 1.3x text', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
 
     for (final tab in ['Customers', 'Messages', 'Settings', 'Home']) {
@@ -186,7 +183,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
     await _settle(tester);
@@ -208,7 +205,7 @@ void main() {
       platformCalls.add(call.method);
       return null;
     });
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     // The user's case: on the Customers tab.
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
@@ -233,7 +230,7 @@ void main() {
     smallPhone(tester);
     final api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));
     await _settle(tester);

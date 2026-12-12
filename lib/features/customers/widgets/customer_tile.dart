@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -111,21 +110,19 @@ class CustomerTile extends StatelessWidget {
       try {
         await api.deleteCustomer(customerId);
         await onChanged();
-        Get.snackbar(
+        showSnack(
           T.t('Customer Deleted'),
           '$name ($number) ${T.t('has been removed')}',
           backgroundColor: const Color(0xff1e293b),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          textColor: Colors.white,
           margin: const EdgeInsets.all(12),
         );
       } catch (e) {
-        Get.snackbar(
+        showSnack(
           T.t('Error'),
           '${T.t('Failed to delete customer')}: $e',
           backgroundColor: const Color(0xffdc2626),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          textColor: Colors.white,
           margin: const EdgeInsets.all(12),
         );
       }

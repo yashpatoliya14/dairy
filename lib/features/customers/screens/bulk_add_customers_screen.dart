@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -186,10 +185,9 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
         await _analyzeImages(images.take(100).toList());
       }
     } catch (e) {
-      Get.snackbar(
+      showSnack(
         T.t('Error'),
         'Failed to select images: $e',
-        snackPosition: SnackPosition.BOTTOM,
       );
     }
   }
@@ -205,10 +203,9 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
         await _analyzeImages([image]);
       }
     } catch (e) {
-      Get.snackbar(
+      showSnack(
         T.t('Error'),
         'Failed to capture image: $e',
-        snackPosition: SnackPosition.BOTTOM,
       );
     }
   }
@@ -242,12 +239,11 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
             ? T.t(res['message'].toString())
             : T.t('No customer records could be identified in the card image(s).');
         if (mounted) {
-          Get.snackbar(
+          showSnack(
             T.t('No Customers Found'),
             msg,
-            snackPosition: SnackPosition.BOTTOM,
             backgroundColor: const Color(0xfffee2e2),
-            colorText: const Color(0xff991b1b),
+            textColor: const Color(0xff991b1b),
             duration: const Duration(seconds: 5),
           );
         }
@@ -299,12 +295,11 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       if (addedCount == 0) {
         if (mounted) {
           setState(() {});
-          Get.snackbar(
+          showSnack(
             T.t('No Customers Found'),
             T.t('No customer records could be identified in the card image(s).'),
-            snackPosition: SnackPosition.BOTTOM,
             backgroundColor: const Color(0xfffee2e2),
-            colorText: const Color(0xff991b1b),
+            textColor: const Color(0xff991b1b),
             duration: const Duration(seconds: 5),
           );
         }
@@ -320,22 +315,20 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
         if (reviewCount > 0) {
           successMsg += '\n$reviewCount ${T.t("marked Check: the card was not clear, check them before adding.")}';
         }
-        Get.snackbar(
+        showSnack(
           T.t('Card Analysis Complete'),
           successMsg,
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xffdcfce7),
-          colorText: const Color(0xff166534),
+          textColor: const Color(0xff166534),
         );
       }
     } catch (e) {
       if (mounted) {
-        Get.snackbar(
+        showSnack(
           T.t('Error'),
           '${T.t("Could not extract customer details from cards.")} ($e)',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
       }
     } finally {
@@ -368,21 +361,19 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
 
   Future<void> _submitAll() async {
     if (_drafts.isEmpty) {
-      Get.snackbar(
+      showSnack(
         T.t('No Customers'),
         T.t('Please upload cards or add customer entries first.'),
-        snackPosition: SnackPosition.BOTTOM,
       );
       return;
     }
 
     if (!(_formKey.currentState?.validate() ?? false)) {
-      Get.snackbar(
+      showSnack(
         T.t('Validation Error'),
         T.t('Please fix highlighted fields before saving.'),
-        snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xfffee2e2),
-        colorText: const Color(0xff991b1b),
+        textColor: const Color(0xff991b1b),
       );
       return;
     }
@@ -398,45 +389,41 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       final price = parseBulkNumber(draft.priceCtrl.text);
 
       if (!isValidBulkCustomerName(name)) {
-        Get.snackbar(
+        showSnack(
           T.t('Validation Error'),
           '${T.t("Customer")} ${draft.uniqueNumber} ${T.t("must have a name")}.',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
         return;
       }
 
       if (phone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
-        Get.snackbar(
+        showSnack(
           T.t('Validation Error'),
           '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid 10-digit mobile number")}',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
         return;
       }
 
       if (liters == null || liters <= 0 || liters > 100) {
-        Get.snackbar(
+        showSnack(
           T.t('Validation Error'),
           '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
         return;
       }
 
       if (price == null || price < 0 || price > 500) {
-        Get.snackbar(
+        showSnack(
           T.t('Validation Error'),
           '${T.t("Customer")} ${draft.uniqueNumber}: ${T.t("Enter a valid number")}',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
         return;
       }
@@ -457,24 +444,22 @@ class _BulkAddCustomersScreenState extends State<BulkAddCustomersScreen> {
       final count = res['count'] ?? payload.length;
 
       if (mounted) {
-        Get.snackbar(
+        showSnack(
           T.t('Success'),
           '$count ${T.t("customers added successfully")}! 🎉',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xffdcfce7),
-          colorText: const Color(0xff166534),
+          textColor: const Color(0xff166534),
         );
         widget.onSuccess?.call();
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
-        Get.snackbar(
+        showSnack(
           T.t('Failed to add customers'),
           '$e',
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffee2e2),
-          colorText: const Color(0xff991b1b),
+          textColor: const Color(0xff991b1b),
         );
       }
     } finally {

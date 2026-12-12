@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 /// The app's one Riverpod container; `main` and tests put it above the widget tree with
 /// `UncontrolledProviderScope`.
 ///
-/// shortcut: a global container so GetX controllers that are not migrated yet can read providers
-/// (`appContainer.read(...)`); once the last GetX controller is gone, use a plain ProviderScope.
+/// shortcut: global so code outside widgets (openDashboard, plan helpers, milk card sharing,
+/// dashboardOrNull) can read providers with `appContainer.read(...)`; widgets use `ref`.
 ProviderContainer appContainer = ProviderContainer();
 
 /// Fresh state for the next test (providers keep their state for the whole app otherwise);

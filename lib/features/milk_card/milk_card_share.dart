@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart' show decodeImageFromList;
-import 'package:get/get.dart';
 
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
@@ -37,9 +36,7 @@ Future<void> removePaymentQr() async => _api?.setPaymentQr(null);
 Future<void> sendMilkCardToWhatsApp(MilkCardData data, {required String phone, String? text}) async {
   final qrBytes = await loadPaymentQr();
   final qr = qrBytes == null ? null : await cropToQrCode(await decodeImageFromList(qrBytes));
-  final lang = Get.isRegistered<AppLanguageController>()
-      ? Get.find<AppLanguageController>().language.value
-      : 'en';
+  final lang = T.current;
   final pdf = await buildMilkCardPdf(data, lang: lang, qr: qr);
   qr?.dispose();
   final safeName = '${data.customerName}_${data.monthLabel}'.replaceAll(RegExp(r'[^\w]+'), '_');

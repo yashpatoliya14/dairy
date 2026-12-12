@@ -2,11 +2,11 @@ import 'package:dairy/features/auth/screens/google_setup_page.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'test_scope.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 void main() {
   testWidgets('Google setup page needs a dairy name and a 10-digit mobile before saving', (tester) async {
@@ -19,7 +19,7 @@ void main() {
         return http.Response('{}', 200);
       }),
     );
-    await tester.pumpWidget(withProviders(GetMaterialApp(
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, 
       home: GoogleSetupPage(api: api, firstName: 'Ramesh', lastName: 'Patel'),
     )));
     await tester.pump();
@@ -48,7 +48,7 @@ void main() {
         return http.Response('{}', 200);
       }),
     );
-    await tester.pumpWidget(withProviders(GetMaterialApp(
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, 
       home: GoogleSetupPage(api: api, setupToken: 'setup-token', firstName: 'Ramesh'),
     )));
     await tester.pump();

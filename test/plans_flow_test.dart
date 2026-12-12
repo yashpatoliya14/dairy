@@ -8,7 +8,6 @@ import 'package:dairy/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 
 import 'test_theme.dart';
 import 'test_scope.dart';
@@ -63,19 +62,17 @@ void main() {
     // Razorpay's plugin has no test implementation; checkout is never opened here.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('razorpay_flutter'), (_) async => null);
-    Get.testMode = true;
     api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     controller = appContainer.read(dashboardProvider.notifier);
   });
-  tearDown(Get.reset);
 
   Future<void> open(WidgetTester tester, Map<String, dynamic> plan) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     controller.setPlan({...plan, 'features': const {}});
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: const PlansScreen())));
     await tester.pumpAndSettle(); // entrance animations finish
   }
 
@@ -170,7 +167,7 @@ void main() {
       'features': const {},
       'trialEndsAt': DateTime.now().add(const Duration(days: 20)).toIso8601String(),
     });
-    await tester.pumpWidget(withProviders(GetMaterialApp(
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, 
         theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.pumpAndSettle();
     expect(find.text('Free trial: Starter plan'), findsOneWidget);
@@ -190,7 +187,7 @@ void main() {
       'features': const {'daily': true},
       'renewsAt': '2027-12-03T10:00:00Z',
     });
-    await tester.pumpWidget(withProviders(GetMaterialApp(
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, 
         theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.pumpAndSettle();
     expect(find.text('₹2,149 / year', findRichText: true), findsOneWidget);

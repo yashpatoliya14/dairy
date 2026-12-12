@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/notification_service.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class ReminderSettingsSheet extends StatefulWidget {
   const ReminderSettingsSheet({
@@ -78,12 +78,11 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
 
   void _addSlot() {
     if (_slots.length >= NotificationService.maxReminderSlots) {
-      Get.snackbar(
+      showSnack(
         T.t('Reminder Limit'),
         T.t('Maximum 7 reminders can be added.'),
-        snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xfffef3c7),
-        colorText: const Color(0xff92400e),
+        textColor: const Color(0xff92400e),
       );
       return;
     }
@@ -103,10 +102,9 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
 
   void _removeSlot(int index) {
     if (_slots.length <= 1) {
-      Get.snackbar(
+      showSnack(
         T.t('Reminder'),
         T.t('At least one reminder slot should remain.'),
-        snackPosition: SnackPosition.BOTTOM,
       );
       return;
     }
@@ -124,21 +122,19 @@ class _ReminderSettingsSheetState extends State<ReminderSettingsSheet> {
       Navigator.pop(context);
       widget.onSaved?.call();
       if (!granted) {
-        Get.snackbar(
+        showSnack(
           T.t('Notification Permission Required'),
           T.t('Please enable notifications in phone settings so reminders can alert you on time.'),
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xfffef3c7),
-          colorText: const Color(0xff92400e),
+          textColor: const Color(0xff92400e),
           duration: const Duration(seconds: 5),
         );
       } else {
-        Get.snackbar(
+        showSnack(
           T.t('Reminders Saved'),
           T.t('Daily reminders have been updated successfully.'),
-          snackPosition: SnackPosition.BOTTOM,
           backgroundColor: const Color(0xffdcfce7),
-          colorText: const Color(0xff166534),
+          textColor: const Color(0xff166534),
         );
       }
     } finally {

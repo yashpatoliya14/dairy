@@ -7,11 +7,11 @@ import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
 import 'package:dairy/features/messages/screens/whatsapp_messaging_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_theme.dart';
 import 'test_scope.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
 
@@ -76,12 +76,10 @@ void main() {
   late DashboardNotifier controller;
 
   setUp(() {
-    Get.testMode = true;
     api = _FakeApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     controller = appContainer.read(dashboardProvider.notifier);
   });
-  tearDown(Get.reset);
 
   void plan(Map<String, bool> features) => controller.setPlan({
         'status': 'active',
@@ -97,7 +95,7 @@ void main() {
     tester.view.physicalSize = const Size(400 * 3, 860 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: WhatsAppMessagingScreen(api: api))));
+    await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: WhatsAppMessagingScreen(api: api))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();

@@ -4,7 +4,6 @@ import 'package:dairy/features/plans/screens/payment_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 
 import 'test_theme.dart';
 
@@ -45,12 +44,10 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
     await loader.load();
   });
-  setUp(() => Get.testMode = true);
-  tearDown(Get.reset);
-
+  
   Future<void> open(WidgetTester tester, _FakeApi api) async {
     await tester.pumpWidget(
-      GetMaterialApp(
+      MaterialApp(navigatorKey: navigatorKey, 
         theme: testAppTheme(),
         home: PaymentHistoryScreen(api: api),
       ),

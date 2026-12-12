@@ -6,7 +6,7 @@ Knowledge base for agents and developers working on DairyDesk. Coding rules live
 
 | Part | Where | Stack |
 |---|---|---|
-| Mobile app (distributor-facing) | this repo `dairy/` → github.com/yashpatoliya14/dairy | Flutter 3.47, GetX, `http` |
+| Mobile app (distributor-facing) | this repo `dairy/` → github.com/yashpatoliya14/dairy | Flutter 3.47, Riverpod 3, `http` |
 | Backend API | `../dairy-backend` → github.com/yashpatoliya14/dairy-backend | NestJS 12, MikroORM, PostgreSQL |
 | Database | Supabase Postgres, **Singapore** (pooler :6543) | ~100 ms per query round trip from India |
 | API host | `https://iaj4y-3000.aiccloud.online` (Caddy → Nest on VPS) | gzip via `compression` middleware |

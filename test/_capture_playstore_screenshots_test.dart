@@ -13,7 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -317,11 +316,9 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({'dairy_app_language': 'en'});
-    Get.testMode = true;
   });
 
   tearDown(() {
-    Get.reset();
   });
 
   testWidgets('Capture 4 phone screenshots', (tester) async {
@@ -428,11 +425,11 @@ Future<void> _captureShots(
     await tester.pumpWidget(withProviders(
       RepaintBoundary(
         key: key,
-        child: GetMaterialApp(
+        child: MaterialApp(
           key: ValueKey(
             file,
           ), // fresh app per shot; a reused app keeps its first `home` route
-          // GetX's default global Get.key would carry the first Navigator (and its route) across shots.
+          // The app's global navigatorKey would carry the first Navigator (and its route) across shots.
           navigatorKey: GlobalKey<NavigatorState>(),
           debugShowCheckedModeBanner: false,
           theme: _shotTheme,

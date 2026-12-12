@@ -5,7 +5,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get/get.dart';
 
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
@@ -17,6 +16,7 @@ import 'package:dairy/features/auth/screens/auth_page.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
 import 'package:dairy/ui/saved_tick.dart';
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -124,17 +124,16 @@ class AppSession extends Notifier<bool> with WidgetsBindingObserver {
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Redirect to login screen
-        Get.offAll(() => AuthPage(api: api));
+        replaceAllPages(() => AuthPage(api: api));
 
         final isDeactivated =
             reason?.toLowerCase().contains('deactivated') == true;
         final title =
             isDeactivated ? 'Account Deactivated' : 'Session Expired';
 
-        Get.snackbar(
+        showSnack(
           T.t(title),
           T.t(reason ?? 'Your session has expired. Please log in again.'),
-          snackPosition: SnackPosition.BOTTOM,
           margin: const EdgeInsets.all(16),
           duration: const Duration(seconds: 5),
         );
@@ -151,10 +150,9 @@ class AppSession extends Notifier<bool> with WidgetsBindingObserver {
     if (message == null) return;
     api.rejectedEntry.value = null;
     notSavedBuzz();
-    Get.snackbar(
+    showSnack(
       T.t('Milk entry not saved'),
       message,
-      snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(16),
       duration: const Duration(seconds: 8),
     );

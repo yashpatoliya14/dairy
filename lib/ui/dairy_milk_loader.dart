@@ -79,7 +79,7 @@ class DairyMilkLoadingService {
   }
 }
 
-/// A global non-intrusive overlay inserted into [GetMaterialApp.builder] to display
+/// A global non-intrusive overlay inserted into [MaterialApp.builder] to display
 /// a sleek, compact, animated Dairy Milk badge during API requests.
 class DairyMilkOverlay extends StatelessWidget {
   const DairyMilkOverlay({super.key, required this.child});

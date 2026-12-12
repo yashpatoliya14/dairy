@@ -3,11 +3,11 @@ import 'dart:developer' as developer;
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:dairy/core/api/api_service.dart';
+import 'package:dairy/ui/app_nav.dart';
 import 'package:dairy/features/app_update/screens/app_update_screen.dart';
 
 class AppVersionInfo {
@@ -105,12 +105,12 @@ class AppUpdateService {
   Timer? _checkTimer;
   Future<AppVersionInfo?>? _inFlightCheck;
 
-  final Rxn<AppVersionInfo> latestInfo = Rxn<AppVersionInfo>();
-  final RxBool hasUpdate = false.obs;
+  final ValueNotifier<AppVersionInfo?> latestInfo = ValueNotifier(null);
+  final ValueNotifier<bool> hasUpdate = ValueNotifier(false);
 
   /// '' (not started), 'downloading', 'installing' (Android installer shown) or 'error'.
-  final RxString downloadStatus = ''.obs;
-  final RxInt downloadProgress = 0.obs;
+  final ValueNotifier<String> downloadStatus = ValueNotifier('');
+  final ValueNotifier<int> downloadProgress = ValueNotifier(0);
   StreamSubscription<OtaEvent>? _otaSub;
 
   /// Downloads the new APK inside the app and opens Android's installer when done.
@@ -219,13 +219,13 @@ class AppUpdateService {
     startAutoUpdate(info);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (Get.currentRoute == '/AppUpdateScreen') return;
-      Get.offAll(
+      if (currentPageName() == '/AppUpdateScreen') return;
+      replaceAllPages(
         () => AppUpdateScreen(
           info: info,
           updateService: this,
         ),
-        routeName: '/AppUpdateScreen',
+        name: '/AppUpdateScreen',
       );
     });
   }

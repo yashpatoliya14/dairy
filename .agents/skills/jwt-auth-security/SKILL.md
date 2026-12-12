@@ -99,7 +99,7 @@ apiClient.interceptors.response.use(
 
 ---
 
-## Flutter Mobile App Auth Flow (GetX)
+## Flutter Mobile App Auth Flow (Riverpod)
 - Save token to `SharedPreferences`: `await prefs.setString('jwt_token', token);`.
-- Use a `GetMiddleware` to redirect unauthenticated users to `/login`.
+- `AppSession` (`app/app_session.dart`) decides the home page; on logout or 401 it calls `replaceAllPages(() => const AuthPage())`.
 - Attach `headers: { 'Authorization': 'Bearer $token' }` on all `http.Client` requests.

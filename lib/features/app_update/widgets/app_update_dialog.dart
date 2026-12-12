@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class AppUpdateDialog extends StatelessWidget {
   const AppUpdateDialog({
@@ -264,10 +264,9 @@ class AppUpdateDialog extends StatelessWidget {
                         Clipboard.setData(
                           ClipboardData(text: info.downloadUrl),
                         );
-                        Get.snackbar(
+                        showSnack(
                           T.t('Link Copied!'),
                           T.t('Direct APK download link copied to clipboard'),
-                          snackPosition: SnackPosition.BOTTOM,
                           duration: const Duration(seconds: 2),
                         );
                       },

@@ -1,28 +1,40 @@
-import 'package:get/get.dart';
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class AppLanguageController extends GetxController {
-  final language = 'en'.obs;
+/// App language: 'en', 'hi' or 'gu', saved on the phone. The app rebuilds when it changes.
+final languageProvider = NotifierProvider<LanguageNotifier, String>(LanguageNotifier.new);
 
+class LanguageNotifier extends Notifier<String> {
   @override
-  void onInit() {
-    super.onInit();
-    _load();
+  String build() {
+    unawaited(_load());
+    return T.current;
   }
 
   Future<void> _load() async {
     final preferences = await SharedPreferences.getInstance();
-    language.value = preferences.getString('app_language') ?? 'en';
+    if (ref.mounted) _apply(preferences.getString('app_language') ?? 'en');
   }
 
   Future<void> setLanguage(String value) async {
-    language.value = value;
+    _apply(value);
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('app_language', value);
+  }
+
+  void _apply(String value) {
+    T.current = value;
+    state = value;
   }
 }
 
 class T {
+  /// Language [t] translates into; [LanguageNotifier] keeps it in step (read without a ref,
+  /// so code outside widgets can translate too).
+  static String current = 'en';
+
   static const _translations = <String, Map<String, String>>{
     'hi': {
       'Saved': 'सेव हो गया',
@@ -1598,10 +1610,7 @@ class T {
   };
 
   static String t(String text, {String? language}) {
-    final controller = Get.isRegistered<AppLanguageController>()
-        ? Get.find<AppLanguageController>()
-        : null;
-    final currentLang = language ?? controller?.language.value ?? 'en';
+    final currentLang = language ?? current;
     if (currentLang == 'en') return text;
     final translated = _translations[currentLang]?[text];
     if (translated != null && translated.isNotEmpty) {

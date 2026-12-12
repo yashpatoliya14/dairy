@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart'
     show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -44,7 +43,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    language = Get.find<AppLanguageController>().language.value;
+    language = T.current;
     _refreshReminderSummary();
     if (ref.read(dashboardProvider.exists)) {
       ref.read(dashboardProvider.notifier).loadSettings().catchError((_) {});
@@ -82,7 +81,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     await widget.api.logout();
     await DashboardNotifier.clearCache();
     ref.invalidate(dashboardProvider);
-    Get.offAll(() => AuthPage(api: widget.api));
+    replaceAllPages(() => AuthPage(api: widget.api));
   }
 
   void _showNavOrderSheet() {
@@ -140,10 +139,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _checkForUpdates(BuildContext context) async {
     final updateService = ref.read(appUpdateServiceProvider);
-    Get.snackbar(
+    showSnack(
       T.t('App Updates'),
       T.t('Checking for latest version...'),
-      snackPosition: SnackPosition.BOTTOM,
       duration: const Duration(seconds: 2),
       margin: const EdgeInsets.all(16),
     );
@@ -152,21 +150,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? null
         : await updateService.checkForUpdate(silent: false);
     if (kIsWeb || (info != null && !info.isUpdateAvailable)) {
-      Get.snackbar(
+      showSnack(
         T.t('Up to Date'),
         '${T.t("You are using the latest version")} (v${AppUpdateService.currentVersion})',
-        snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xff1b4d36),
-        colorText: Colors.white,
+        textColor: Colors.white,
         margin: const EdgeInsets.all(16),
       );
     } else if (info != null) {
       updateService.navigateToUpdateScreen(info);
     } else {
-      Get.snackbar(
+      showSnack(
         T.t('App Updates'),
         T.t('Unable to reach update server. Please check internet.'),
-        snackPosition: SnackPosition.BOTTOM,
         margin: const EdgeInsets.all(16),
       );
     }
@@ -595,7 +591,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       child: InkWell(
         onTap: () async {
           setState(() => language = code);
-          await Get.find<AppLanguageController>().setLanguage(code);
+          await ref.read(languageProvider.notifier).setLanguage(code);
         },
         borderRadius: BorderRadius.circular(10),
         child: Container(

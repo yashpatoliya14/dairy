@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart'
     show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -25,15 +25,15 @@ import 'package:dairy/features/auth/screens/forgot_password_page.dart';
 const googleWebClientId =
     '194931445554-lk6nnuelqbb8jtgapq8so9a4vdtjd5g3.apps.googleusercontent.com';
 
-class AuthPage extends StatefulWidget {
+class AuthPage extends ConsumerStatefulWidget {
   const AuthPage({super.key, required this.api, this.initialEmail});
   final ApiService api;
   final String? initialEmail;
   @override
-  State<AuthPage> createState() => _AuthPageState();
+  ConsumerState<AuthPage> createState() => _AuthPageState();
 }
 
-class _AuthPageState extends State<AuthPage> {
+class _AuthPageState extends ConsumerState<AuthPage> {
   bool signup = false, busy = false;
   bool obscurePassword = true;
   final formKey = GlobalKey<FormState>();
@@ -136,7 +136,7 @@ class _AuthPageState extends State<AuthPage> {
         if (setupToken != null) {
           openPage(() => page);
         } else {
-          Get.offAll(() => page);
+          replaceAllPages(() => page);
         }
       } else {
         await _openDashboard();
@@ -152,18 +152,15 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
-  void _showMessage(String message) => Get.snackbar(
+  void _showMessage(String message) => showSnack(
     T.t('Unable to continue'),
     message,
-    snackPosition: SnackPosition.BOTTOM,
     margin: const EdgeInsets.all(16),
   );
 
   @override
   Widget build(BuildContext context) {
-    final langController = Get.isRegistered<AppLanguageController>()
-        ? Get.find<AppLanguageController>()
-        : null;
+    final currentLanguage = ref.watch(languageProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xfff8fafc),
@@ -179,10 +176,10 @@ class _AuthPageState extends State<AuthPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      if (langController != null)
-                        PopupMenuButton<String>(
-                          onSelected: (code) =>
-                              langController.setLanguage(code),
+                      PopupMenuButton<String>(
+                          onSelected: (code) => ref
+                              .read(languageProvider.notifier)
+                              .setLanguage(code),
                           tooltip: T.t('Language & localization'),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -208,8 +205,8 @@ class _AuthPageState extends State<AuthPage> {
                                   color: Color(0xff166534),
                                 ),
                                 const SizedBox(width: 6),
-                                Obx(() {
-                                  final current = langController.language.value;
+                                Builder(builder: (context) {
+                                  final current = currentLanguage;
                                   final label = current == 'gu'
                                       ? 'ગુજરાતી'
                                       : current == 'hi'

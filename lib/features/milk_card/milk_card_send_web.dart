@@ -3,7 +3,6 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 
 import 'package:dairy/ui/ui.dart';
 import 'package:dairy/core/l10n/app_language.dart';
@@ -42,7 +41,9 @@ Future<void> sendPdfFile(Uint8List pdf, String fileName, {required String phone,
     if ('$e'.contains('AbortError')) return; // user closed the share sheet
     if (!'$e'.contains('NotAllowedError')) rethrow;
     // Building the PDF outlasted the tap that started it (Safari), so ask for one more tap.
-    await Get.dialog<void>(AppDialog(
+    final context = navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    await showDialog<void>(context: context, builder: (_) => AppDialog(
       icon: Icons.picture_as_pdf_outlined,
       title: T.t('PDF ready'),
       actions: [

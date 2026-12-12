@@ -8,15 +8,14 @@ import 'dart:io';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/core/api/api_service.dart';
-import 'package:dairy/core/l10n/app_language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/test_theme.dart';
 import '../test/test_scope.dart';
 import 'package:dairy/app/providers.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 const _count = 500;
 
@@ -122,8 +121,6 @@ void main() {
   setUp(() {
     resetAppContainer();
     SharedPreferences.setMockInitialValues({});
-    Get.reset();
-    Get.put(AppLanguageController());
   });
 
   tearDownAll(() {
@@ -144,7 +141,7 @@ void main() {
     final api = _BigApi();
     resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     results['open app (dashboard)'] = await _median(1, () async {
-      await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
+      await tester.pumpWidget(withProviders(MaterialApp(navigatorKey: navigatorKey, theme: testAppTheme(), home: Dashboard(api: api))));
       await _frames(tester);
     });
 

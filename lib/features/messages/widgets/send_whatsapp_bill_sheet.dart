@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
@@ -392,8 +391,7 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   List<Map> _monthEntries = [];
   Map<String, dynamic> _profile = {};
 
-  String get _lang =>
-      Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : 'en';
+  String get _lang => T.current;
   String get _customerId => '${widget.customer['id'] ?? widget.customer['cid'] ?? ''}'.trim();
   String get _customerName => '${widget.customer['name'] ?? widget.customer['fullName'] ?? ''}'.trim();
   String get _customerNumber => '${widget.customer['uniqueNumber'] ?? widget.customer['customerNumber'] ?? ''}';

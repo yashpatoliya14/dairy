@@ -1,7 +1,7 @@
 ---
 name: flutter-dairy-refactor
 description: >-
-  Architectural patterns, Riverpod state management (migrating from GetX), offline-first sync, and modular refactoring guide
+  Architectural patterns, Riverpod state management, offline-first sync, and modular refactoring guide
   for the DairyDesk Flutter mobile app. Use when editing or refactoring Flutter code in dairy/,
   splitting large widget files, managing local storage, or handling offline milk entry collection.
 ---
@@ -24,17 +24,19 @@ lib/
     └── state/            # controllers / providers for that feature
 ```
 - A widget used by two or more features goes in `ui/`; anything else stays in its feature.
-- Navigate with `openPage` / `closePage` (`ui/app_nav.dart`), never `Get.to` / `Get.back`.
+- Navigate with `openPage` / `closePage` / `replaceAllPages` (`ui/app_nav.dart`, global `navigatorKey`);
+  show messages with `showSnack` (an overlay card above sheets and dialogs). GetX is removed: do not add it back.
 
-## State management: Riverpod (migration in progress)
+## State management: Riverpod
 - Target: `flutter_riverpod` 3 (`Notifier` / `AsyncNotifier`, no code generation). New state goes in
   `features/<feature>/state/` as providers; widgets watch only what they show (`ref.watch(p.select(...))`).
 - Migrated: app session (`app/app_session.dart`), bottom bar order, dashboard
   (`features/dashboard/state/dashboard_notifier.dart`: immutable `DashboardState`, `dashboardProvider`).
   Monthly entries (`features/entries/state/monthly_entries_notifier.dart`: `monthlyEntriesProvider`,
   an autoDispose family per customer that loads itself; tests keep it alive with `appContainer.listen`
-  and await `notifier.ready`). Not yet: screen-local `.obs` fields (messages, auth, app update);
-  do not add new GetX controllers or `.obs` fields.
+  and await `notifier.ready`). Language: `languageProvider`
+  (`core/l10n/app_language.dart`), mirrored in `T.current` for code without a `ref`. The update service
+  exposes `ValueNotifier`s, read with `ListenableBuilder`.
 - Code outside widgets reads providers through `appContainer` (`app/providers.dart`); tests swap the
   API with `resetAppContainer(overrides: [apiProvider.overrideWithValue(fake)])` and wrap
   `pumpWidget` in `withProviders` (`test/test_scope.dart`).

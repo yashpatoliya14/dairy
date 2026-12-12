@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -8,6 +7,7 @@ import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/services/notification_service.dart';
 import 'package:dairy/features/customers/screens/bulk_add_customers_screen.dart';
 import 'package:dairy/features/settings/widgets/reminder_settings_sheet.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class _StubApiService extends ApiService {
   _StubApiService() : super(baseUrl: 'http://localhost:3000');
@@ -28,7 +28,6 @@ class _StubApiService extends ApiService {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    Get.testMode = true;
   });
 
   group('Bulk Add Validation & Sequential Numbering', () {
@@ -71,7 +70,7 @@ void main() {
         (tester) async {
       final api = _StubApiService();
       await tester.pumpWidget(
-        GetMaterialApp(
+        MaterialApp(navigatorKey: navigatorKey, 
           home: BulkAddCustomersScreen(
             api: api,
             initialDefaultLiters: 1.5,
@@ -141,7 +140,7 @@ void main() {
 
     testWidgets('ReminderSettingsSheet enforces maximum 7 reminder slots', (tester) async {
       await tester.pumpWidget(
-        const GetMaterialApp(
+        MaterialApp(navigatorKey: navigatorKey, 
           home: Scaffold(
             body: ReminderSettingsSheet(),
           ),

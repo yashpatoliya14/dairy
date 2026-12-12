@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
@@ -186,10 +185,9 @@ class _ProfilePageState extends State<ProfilePage> {
                               }
                             } catch (error) {
                               setModalState(() => saving = false);
-                              Get.snackbar(
+                              showSnack(
                                 T.t('Update Failed'),
                                 error.toString(),
-                                snackPosition: SnackPosition.BOTTOM,
                                 margin: const EdgeInsets.all(16),
                               );
                             }
@@ -211,12 +209,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
     if (updated == true) {
       _loadProfile();
-      Get.snackbar(
+      showSnack(
         T.t('Profile Updated'),
         T.t('Your profile details have been saved successfully.'),
-        snackPosition: SnackPosition.BOTTOM,
         backgroundColor: const Color(0xff1b4d36),
-        colorText: Colors.white,
+        textColor: Colors.white,
         margin: const EdgeInsets.all(16),
       );
     }

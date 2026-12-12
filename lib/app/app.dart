@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get/get.dart';
 
 import 'dart:async';
 
@@ -17,6 +16,7 @@ import 'package:dairy/ui/dairy_milk_loader.dart';
 import 'package:dairy/features/auth/screens/auth_page.dart';
 import 'package:dairy/app/theme.dart';
 import 'package:dairy/app/home_shell.dart';
+import 'package:dairy/ui/app_nav.dart';
 
 class DairyApp extends ConsumerWidget {
   const DairyApp({super.key});
@@ -26,39 +26,24 @@ class DairyApp extends ConsumerWidget {
     final api = ref.watch(apiProvider);
     final ready = ref.watch(appSessionProvider);
     final updateService = ref.watch(appUpdateServiceProvider);
-    final languageController = Get.put(
-      AppLanguageController(),
-      permanent: true,
-    );
-    return Obx(() {
-      final currentLang = languageController.language.value;
-      return GetMaterialApp(
-        title: 'Dairy Desk',
-        debugShowCheckedModeBanner: false,
-        theme: appTheme(currentLang),
-        defaultTransition: Transition.cupertino,
-        // Text scale capped at 1.3x, the size test/responsive_test.dart verifies on a 320dp phone.
-        builder: (context, child) => MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.3,
-          child: DairyMilkOverlay(child: child ?? const SizedBox.shrink()),
-        ),
-        getPages: [
-          GetPage(
-            name: '/auth',
-            page: () => AuthPage(api: api),
-          ),
-          GetPage(
-            name: '/dashboard',
-            page: () => Dashboard(api: api),
-          ),
-        ],
-        home: Obx(() {
+    final currentLang = ref.watch(languageProvider);
+    return MaterialApp(
+      title: 'Dairy Desk',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
+      theme: appTheme(currentLang),
+      // Text scale capped at 1.3x, the size test/responsive_test.dart verifies on a 320dp phone.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: DairyMilkOverlay(child: child ?? const SizedBox.shrink()),
+      ),
+      home: ListenableBuilder(
+        listenable: Listenable.merge([updateService.latestInfo, updateService.hasUpdate]),
+        builder: (context, _) {
           // Only blank for the instant it takes to read the stored session.
-          // Read the update state first: Obx needs an observable even while the session loads.
-          final latest = updateService.latestInfo.value;
-          final hasUpdate = updateService.hasUpdate.value;
           if (!ready) return const Scaffold();
-          if (hasUpdate && latest != null) {
+          final latest = updateService.latestInfo.value;
+          if (updateService.hasUpdate.value && latest != null) {
             return AppUpdateScreen(
               info: latest,
               updateService: updateService,
@@ -67,9 +52,9 @@ class DairyApp extends ConsumerWidget {
           return api.hasSession
               ? Dashboard(api: api)
               : AuthPage(api: api);
-        }),
-      );
-    });
+        },
+      ),
+    );
   }
 }
 
@@ -81,5 +66,5 @@ Future<void> openDashboard(ApiService api) async {
     const Duration(seconds: 8),
     onTimeout: () => null,
   );
-  Get.offAll(() => Dashboard(api: api));
+  replaceAllPages(() => Dashboard(api: api));
 }

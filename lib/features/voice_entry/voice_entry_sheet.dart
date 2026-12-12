@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -303,8 +302,8 @@ class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
     } else {
       // Stay on this list so the user can tap again.
       notSavedBuzz();
-      Get.snackbar(T.t('Entry not saved'), T.t('Please try again.'),
-          snackPosition: SnackPosition.TOP, backgroundColor: AppColors.dangerSoft, colorText: AppColors.danger);
+      showSnack(T.t('Entry not saved'), T.t('Please try again.'),
+          top: true, backgroundColor: AppColors.dangerSoft, textColor: AppColors.danger);
     }
   }
 
