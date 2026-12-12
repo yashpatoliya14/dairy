@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/ui.dart';
@@ -58,11 +57,10 @@ class _DefaultMilkPricePageState extends State<DefaultMilkPricePage> {
         defaultLiters: updatedLiters,
         defaultPrice: updatedPrice,
       );
-      if (Get.isRegistered<DashboardController>()) {
-        final dashCtrl = Get.find<DashboardController>();
-        dashCtrl.defaultLiters.value = updatedLiters;
-        dashCtrl.defaultPrice.value = updatedPrice;
-        dashCtrl.loadSettings().catchError((_) {});
+      final dash = dashboardOrNull();
+      if (dash != null) {
+        dash.setDefaults(liters: updatedLiters, price: updatedPrice);
+        dash.loadSettings().catchError((_) {});
       }
       if (mounted) closePage(true);
     } catch (error) {

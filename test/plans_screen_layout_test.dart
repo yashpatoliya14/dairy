@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/plans/widgets/plan_widgets.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 class _SlowApi extends ApiService {
   _SlowApi() : super(baseUrl: 'http://localhost:3000');
@@ -29,15 +32,16 @@ void main() {
   testWidgets('Change plan lays out with the app theme while the price loads (text $scale)', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     Get.testMode = true;
-    final c = Get.put(DashboardController(_SlowApi()));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(_SlowApi())]);
+    final c = appContainer.read(dashboardProvider.notifier);
     tester.view.physicalSize = const Size(360 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;
-    c.plan.assignAll({
+    c.setPlan({
       'status': 'active', 'tier': 'standard', 'customers': 300, 'quota': 300, 'used': 0, 'price': 299,
       'periodMonths': 1, 'renewsAt': '2027-01-01T00:00:00.000Z', 'trialEndsAt': '2026-12-29T00:00:00.000Z',
       'features': {'monthly': true, 'biweekly': false, 'weekly': false, 'daily': false, 'qr': false},
     });
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: c)))));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.ensureVisible(find.text('Change plan'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Change plan'));

@@ -3,14 +3,14 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart' show decodeImageFromList;
 import 'package:get/get.dart';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/milk_card/milk_card_pdf.dart';
 import 'package:dairy/features/milk_card/milk_card_send_io.dart' if (dart.library.js_interop) 'package:dairy/features/milk_card/milk_card_send_web.dart';
 
 /// The signed-in account's ApiService (payment QR is saved on the server per account).
-ApiService? get _api => Get.isRegistered<DashboardController>() ? Get.find<DashboardController>().api : null;
+ApiService? get _api => dashboardOrNull()?.api;
 
 /// This account's payment QR image bytes, or null when none was added in Settings.
 /// Never throws: the QR is optional on bills, so a failed load just means no QR.

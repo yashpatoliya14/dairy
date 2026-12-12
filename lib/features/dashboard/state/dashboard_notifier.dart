@@ -1,28 +1,82 @@
 import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
-import 'package:get/get.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/saved_tick.dart';
 
-class DashboardController extends GetxController {
-  DashboardController(this.api);
+double _asDouble(dynamic value, double fallback) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value') ?? fallback;
+}
 
-  final ApiService api;
-  final customers = <Map<String, dynamic>>[].obs;
-  final defaultLiters = 1.0.obs;
-  final defaultPrice = 0.0.obs;
+int _asInt(dynamic value) => int.tryParse('$value') ?? 0;
+
+/// Everything the dashboard, customer list, daily list and plan cards show.
+@immutable
+class DashboardState {
+  const DashboardState({
+    required this.selectedDate,
+    this.customers = const [],
+    this.defaultLiters = 1.0,
+    this.defaultPrice = 0.0,
+    this.otherItemsEnabled = false,
+    this.plan = const {},
+    this.dairyName = '',
+    this.ownerName = '',
+    this.loading = true,
+    this.error = '',
+    this.todaySummary = const {},
+    this.dailyCustomerItems = const [],
+    this.dateLoading = false,
+  });
+
+  final List<Map<String, dynamic>> customers;
+  final double defaultLiters;
+  final double defaultPrice;
   /// Distributor setting: show "other item" inputs in the milk entry dialog.
-  final otherItemsEnabled = false.obs;
+  final bool otherItemsEnabled;
   /// Subscription plan from GET /settings (status, features, quota, used).
-  final plan = <String, dynamic>{}.obs;
+  final Map<String, dynamic> plan;
+  final String dairyName;
+  final String ownerName;
+  final bool loading;
+  final String error;
+  /// Day shown on the dashboard.
+  final DateTime selectedDate;
+  /// Server day summary for [selectedDate], with entries still in the outbox laid over it.
+  final Map<String, dynamic> todaySummary;
+  /// The day's customers, sorted by customer number.
+  final List<Map<String, dynamic>> dailyCustomerItems;
+  /// True while a different day's figures are loading after a date switch.
+  final bool dateLoading;
+
+  Map get _summary => todaySummary['summary'] as Map? ?? const {};
+  double get todayLiters => _asDouble(_summary['totalLiters'], 0.0);
+  double get todayTotalAmount => _asDouble(_summary['totalAmount'], 0.0);
+  int get todayEntriesDone => _asInt(_summary['completedEntriesCount']);
+  int get todayMissingCount => _asInt(_summary['missingEntriesCount']);
+  int get todayTotalCustomers =>
+      int.tryParse('${_summary['totalCustomers']}') ?? customers.length;
+  int get todaySentCount => _asInt(_summary['sentCount']);
+  /// Weekly/monthly/other bills sent that day (server tracks the current day only).
+  int get todayBillSentCount => _asInt(_summary['billSentCount']);
+  int get todayOpenedCount => _asInt(_summary['openedCount']);
+  int get todayPendingCount => _asInt(_summary['pendingCount']);
+  int get todayFailedCount => _asInt(_summary['failedCount']);
+  int get todayNotSentCount => _asInt(_summary['notSentCount']);
+
+  /// Customers told today: daily messages sent or opened, plus other bills sent.
+  int get notifiedCount => todaySentCount + todayOpenedCount + todayBillSentCount;
+
   /// Unknown plan (not loaded yet) allows; the server enforces it anyway.
-  bool get dailyMessagesAllowed =>
-      (plan['features'] as Map?)?['daily'] != false;
+  bool get dailyMessagesAllowed => (plan['features'] as Map?)?['daily'] != false;
 
   /// The active plan as a checkout selection (Standard monthly when none), in the
   /// same key order the plans screen sends, so cached prices match.
@@ -39,36 +93,67 @@ class DashboardController extends GetxController {
     };
   }
 
-  final dairyName = ''.obs;
-  final ownerName = ''.obs;
-  final loading = true.obs;
-  final error = ''.obs;
-  final searchQuery = ''.obs;
+  bool get isSelectedDateToday {
+    final now = DateTime.now();
+    final d = selectedDate;
+    return d.year == now.year && d.month == now.month && d.day == now.day;
+  }
 
-  // Selected date for dashboard view
-  final selectedDate = DateTime.now().obs;
+  String get formattedSelectedDate => DashboardNotifier._ymd(selectedDate);
 
-  // Summary observables
-  final todaySummary = <String, dynamic>{}.obs;
-  final todayLiters = 0.0.obs;
-  final todayTotalAmount = 0.0.obs;
-  final todayEntriesDone = 0.obs;
-  final todayMissingCount = 0.obs;
-  final todayTotalCustomers = 0.obs;
-  final todaySentCount = 0.obs;
-  /// Weekly/monthly/other bills sent that day (server tracks the current day only).
-  final todayBillSentCount = 0.obs;
+  DashboardState copyWith({
+    List<Map<String, dynamic>>? customers,
+    double? defaultLiters,
+    double? defaultPrice,
+    bool? otherItemsEnabled,
+    Map<String, dynamic>? plan,
+    String? dairyName,
+    String? ownerName,
+    bool? loading,
+    String? error,
+    DateTime? selectedDate,
+    Map<String, dynamic>? todaySummary,
+    List<Map<String, dynamic>>? dailyCustomerItems,
+    bool? dateLoading,
+  }) =>
+      DashboardState(
+        customers: customers ?? this.customers,
+        defaultLiters: defaultLiters ?? this.defaultLiters,
+        defaultPrice: defaultPrice ?? this.defaultPrice,
+        otherItemsEnabled: otherItemsEnabled ?? this.otherItemsEnabled,
+        plan: plan ?? this.plan,
+        dairyName: dairyName ?? this.dairyName,
+        ownerName: ownerName ?? this.ownerName,
+        loading: loading ?? this.loading,
+        error: error ?? this.error,
+        selectedDate: selectedDate ?? this.selectedDate,
+        todaySummary: todaySummary ?? this.todaySummary,
+        dailyCustomerItems: dailyCustomerItems ?? this.dailyCustomerItems,
+        dateLoading: dateLoading ?? this.dateLoading,
+      );
+}
 
-  /// Customers told today: daily messages sent or opened, plus other bills sent.
-  int get notifiedCount => todaySentCount.value + todayOpenedCount.value + todayBillSentCount.value;
-  final todayOpenedCount = 0.obs;
-  final todayPendingCount = 0.obs;
-  final todayFailedCount = 0.obs;
-  final todayNotSentCount = 0.obs;
-  final dailyCustomerItems = <Map<String, dynamic>>[].obs;
+/// Dashboard data for the signed-in user. Widgets watch it (use `select` for single fields);
+/// code outside widgets reads it through `appContainer`.
+final dashboardProvider =
+    NotifierProvider<DashboardNotifier, DashboardState>(DashboardNotifier.new);
 
-  // Daily list filter: 'all', 'completed' - defaults to 'all'
-  final dailyFilter = 'all'.obs;
+/// For code outside widgets and screens not migrated yet: the dashboard notifier, or null
+/// when nothing created it (a screen opened on its own, as in tests).
+DashboardNotifier? dashboardOrNull() => appContainer.read(dashboardProvider.exists)
+    ? appContainer.read(dashboardProvider.notifier)
+    : null;
+
+/// Current dashboard data, or null when nothing created it (see [dashboardOrNull]).
+DashboardState? dashboardStateOrNull() =>
+    appContainer.read(dashboardProvider.exists) ? appContainer.read(dashboardProvider) : null;
+
+/// Loads and caches the dashboard data. Nothing is fetched until [start] (the home screen
+/// and login call it), so code that only peeks at the state never triggers a load.
+/// Logout calls `invalidate(dashboardProvider)`: loads still running for the old user
+/// see their [Ref] unmounted and drop their results.
+class DashboardNotifier extends Notifier<DashboardState> {
+  late ApiService api;
 
   static const _cacheDairyNameKey = 'dash_cache_dairy_name';
   static const _cacheOwnerNameKey = 'dash_cache_owner_name';
@@ -79,44 +164,34 @@ class DashboardController extends GetxController {
   static const _cacheOtherItemsKey = 'dash_cache_other_items_enabled';
   static const _cachePlanKey = 'dash_cache_plan';
 
-  // Last server copies; the observables show these plus entries still in the outbox.
+  // Last server copies; the state shows these plus entries still in the outbox.
   List<Map<String, dynamic>> _serverCustomers = [];
   Map<String, dynamic> _serverDay = {};
   String _serverDayDate = '';
-
-  bool get isSelectedDateToday {
-    final now = DateTime.now();
-    final d = selectedDate.value;
-    return d.year == now.year && d.month == now.month && d.day == now.day;
-  }
-
-  String get formattedSelectedDate {
-    final d = selectedDate.value;
-    final y = d.year.toString().padLeft(4, '0');
-    final m = d.month.toString().padLeft(2, '0');
-    final day = d.day.toString().padLeft(2, '0');
-    return '$y-$m-$day';
-  }
-
-  bool get _isUpdatePending => appContainer.read(appUpdateServiceProvider).hasUpdate.value;
-
-  /// Completes once cached data is on screen, so startup needn't wait on the network.
-  late final Future<void> hydrated;
-
-  StreamSubscription<Map<String, dynamic>>? _deliveries;
+  Future<void>? _started;
+  Future<void>? _inFlightLoad;
 
   @override
-  void onInit() {
-    super.onInit();
-    _deliveries = api.deliveredEntries.listen(_onEntryDelivered);
-    hydrated = _prehydrateFromCache();
-    hydrated.then((_) => load());
+  DashboardState build() {
+    api = ref.read(apiProvider);
+    // The notifier object survives a rebuild (logout): start clean.
+    _serverCustomers = [];
+    _serverDay = {};
+    _serverDayDate = '';
+    _started = null;
+    _inFlightLoad = null;
+    final deliveries = api.deliveredEntries.listen(_onEntryDelivered);
+    ref.onDispose(deliveries.cancel);
+    return DashboardState(selectedDate: DateTime.now());
   }
 
-  @override
-  void onClose() {
-    _deliveries?.cancel();
-    super.onClose();
+  /// Gone (logout, tests) or an update must be installed first: load nothing.
+  bool get _blocked => !ref.mounted || ref.read(appUpdateServiceProvider).hasUpdate.value;
+
+  /// Shows the cached data, then loads from the server. Runs once; later calls return the
+  /// same future, which completes once cached data is on screen.
+  Future<void> start() {
+    return _started ??= _prehydrateFromCache()..then((_) => load());
   }
 
   /// Runs [read] again while entries reached the server during it: such a reply may
@@ -130,27 +205,31 @@ class DashboardController extends GetxController {
   }
 
   Future<void> _prehydrateFromCache() async {
+    final live = ref;
     try {
       await api.loadOutbox(); // queued entries must be on screen from the first frame
     } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!live.mounted) return;
       final dName = prefs.getString(_cacheDairyNameKey);
       final oName = prefs.getString(_cacheOwnerNameKey);
       final dLiters = prefs.getDouble(_cacheDefaultLitersKey);
       final dPrice = prefs.getDouble(_cacheDefaultPriceKey);
       final custRaw = prefs.getString(_cacheCustomersKey);
       final sumRaw = prefs.getString(_cacheTodaySummaryKey);
-
-      if (dName != null && dName.isNotEmpty) dairyName.value = dName;
-      if (oName != null && oName.isNotEmpty) ownerName.value = oName;
-      if (dLiters != null) defaultLiters.value = dLiters;
-      if (dPrice != null) defaultPrice.value = dPrice;
-      otherItemsEnabled.value = prefs.getBool(_cacheOtherItemsKey) ?? false;
       final planRaw = prefs.getString(_cachePlanKey);
-      if (planRaw != null && plan.isEmpty) {
-        plan.assignAll(Map<String, dynamic>.from(jsonDecode(planRaw) as Map));
-      }
+
+      state = state.copyWith(
+        dairyName: dName != null && dName.isNotEmpty ? dName : null,
+        ownerName: oName != null && oName.isNotEmpty ? oName : null,
+        defaultLiters: dLiters,
+        defaultPrice: dPrice,
+        otherItemsEnabled: prefs.getBool(_cacheOtherItemsKey) ?? false,
+        plan: planRaw != null && state.plan.isEmpty
+            ? Map<String, dynamic>.from(jsonDecode(planRaw) as Map)
+            : null,
+      );
 
       if (custRaw != null && custRaw.isNotEmpty) {
         final decoded = jsonDecode(custRaw);
@@ -174,26 +253,30 @@ class DashboardController extends GetxController {
   }
 
   Future<void> _saveCache() async {
+    // Snapshot first: the provider may be gone by the time prefs is ready.
+    final s = state;
+    final serverCustomers = _serverCustomers;
+    final serverDay = _serverDay;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (dairyName.value.isNotEmpty) {
-        await prefs.setString(_cacheDairyNameKey, dairyName.value);
+      if (s.dairyName.isNotEmpty) {
+        await prefs.setString(_cacheDairyNameKey, s.dairyName);
       }
-      if (ownerName.value.isNotEmpty) {
-        await prefs.setString(_cacheOwnerNameKey, ownerName.value);
+      if (s.ownerName.isNotEmpty) {
+        await prefs.setString(_cacheOwnerNameKey, s.ownerName);
       }
-      await prefs.setDouble(_cacheDefaultLitersKey, defaultLiters.value);
-      await prefs.setDouble(_cacheDefaultPriceKey, defaultPrice.value);
-      await prefs.setBool(_cacheOtherItemsKey, otherItemsEnabled.value);
+      await prefs.setDouble(_cacheDefaultLitersKey, s.defaultLiters);
+      await prefs.setDouble(_cacheDefaultPriceKey, s.defaultPrice);
+      await prefs.setBool(_cacheOtherItemsKey, s.otherItemsEnabled);
       // Server copies only: the outbox is laid over them again on the next start.
-      if (_serverCustomers.isNotEmpty) {
-        await prefs.setString(_cacheCustomersKey, jsonEncode(_serverCustomers));
+      if (serverCustomers.isNotEmpty) {
+        await prefs.setString(_cacheCustomersKey, jsonEncode(serverCustomers));
       }
-      if (_serverDay.isNotEmpty && isSelectedDateToday) {
-        await prefs.setString(_cacheTodaySummaryKey, jsonEncode(_serverDay));
+      if (serverDay.isNotEmpty && s.isSelectedDateToday) {
+        await prefs.setString(_cacheTodaySummaryKey, jsonEncode(serverDay));
       }
-      if (plan.isNotEmpty) {
-        await prefs.setString(_cachePlanKey, jsonEncode(plan));
+      if (s.plan.isNotEmpty) {
+        await prefs.setString(_cachePlanKey, jsonEncode(s.plan));
       }
     } catch (_) {}
   }
@@ -212,32 +295,30 @@ class DashboardController extends GetxController {
     } catch (_) {}
   }
 
-  Future<void>? _inFlightLoad;
-
   Future<void> load() {
-    if (_inFlightLoad != null) return _inFlightLoad!;
-    _inFlightLoad = _performLoad().whenComplete(() {
-      _inFlightLoad = null;
+    final running = _inFlightLoad;
+    if (running != null) return running;
+    late final Future<void> f;
+    f = _performLoad().whenComplete(() {
+      if (identical(_inFlightLoad, f)) _inFlightLoad = null;
     });
-    return _inFlightLoad!;
+    return _inFlightLoad = f;
   }
 
   Future<void> _performLoad() async {
-    if (customers.isEmpty) {
-      loading.value = true;
-    }
-    error.value = '';
+    final live = ref;
+    state = state.copyWith(loading: state.customers.isEmpty ? true : null, error: '');
 
     // Check for updates in background without stalling data loading
-    final updateService = appContainer.read(appUpdateServiceProvider);
+    final updateService = ref.read(appUpdateServiceProvider);
     unawaited(updateService.checkForUpdate(silent: true).then((updateInfo) {
       if (updateInfo != null && updateInfo.isUpdateAvailable) {
         updateService.navigateToUpdateScreen(updateInfo);
       }
     }));
 
-    if (_isUpdatePending) {
-      loading.value = false;
+    if (_blocked) {
+      state = state.copyWith(loading: false);
       return;
     }
 
@@ -246,12 +327,14 @@ class DashboardController extends GetxController {
 
     try {
       // 1. Instant single-roundtrip bootstrap (profile, settings, customers, todaySummary)
-      final bootstrap = await _freshRead(
-          () => api.getBootstrapData(date: formattedSelectedDate));
+      final date = state.formattedSelectedDate;
+      final bootstrap = await _freshRead(() => api.getBootstrapData(date: date));
+      if (!live.mounted) return;
       _applyBootstrap(bootstrap);
       // Price of the user's plan, so "Change plan" opens with it already there.
-      unawaited(api.planQuote(currentPlanSelection).then((_) {}, onError: (_) {}));
+      unawaited(api.planQuote(state.currentPlanSelection).then((_) {}, onError: (_) {}));
     } catch (_) {
+      if (!live.mounted) return;
       // 2. Parallel graceful fallback
       await Future.wait([
         loadCustomers(),
@@ -260,26 +343,23 @@ class DashboardController extends GetxController {
         loadTodaySummary(),
       ]);
     } finally {
-      loading.value = false;
-      _saveCache();
+      if (live.mounted) {
+        state = state.copyWith(loading: false);
+        _saveCache();
+      }
     }
   }
 
   void _applyBootstrap(Map<String, dynamic> data) {
     if (data['profile'] is Map) {
       final profile = Map<String, dynamic>.from(data['profile'] as Map);
-      dairyName.value = '${profile['dairyName'] ?? ''}'.trim();
-      ownerName.value =
-          '${profile['name'] ?? profile['fullName'] ?? ''}'.trim();
+      state = state.copyWith(
+        dairyName: '${profile['dairyName'] ?? ''}'.trim(),
+        ownerName: '${profile['name'] ?? profile['fullName'] ?? ''}'.trim(),
+      );
     }
     if (data['settings'] is Map) {
-      final settings = Map<String, dynamic>.from(data['settings'] as Map);
-      defaultLiters.value = _asDouble(settings['defaultLiters'], 1.0);
-      defaultPrice.value = _asDouble(settings['defaultPrice'], 0.0);
-      otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
-      if (settings['plan'] is Map) {
-        plan.assignAll(Map<String, dynamic>.from(settings['plan'] as Map));
-      }
+      _applySettings(Map<String, dynamic>.from(data['settings'] as Map));
     }
     if (data['customers'] is List) {
       final rawList = (data['customers'] as List)
@@ -304,41 +384,47 @@ class DashboardController extends GetxController {
     }
   }
 
-  void setDailyFilter(String filter) {
-    dailyFilter.value = filter;
+  void _applySettings(Map<String, dynamic> settings) {
+    state = state.copyWith(
+      defaultLiters: _asDouble(settings['defaultLiters'], 1.0),
+      defaultPrice: _asDouble(settings['defaultPrice'], 0.0),
+      otherItemsEnabled: settings['otherItemsEnabled'] == true,
+      plan: settings['plan'] is Map
+          ? Map<String, dynamic>.from(settings['plan'] as Map)
+          : null,
+    );
   }
 
-  /// True while a different day's figures are loading after a date switch.
-  final dateLoading = false.obs;
-
   Future<void> setSelectedDate(DateTime date) async {
-    if (_isUpdatePending) return;
-    selectedDate.value = date;
-    dateLoading.value = true;
-    final requested = formattedSelectedDate;
+    if (_blocked) return;
+    final live = ref;
+    state = state.copyWith(selectedDate: date, dateLoading: true);
+    final requested = state.formattedSelectedDate;
     await loadTodaySummary();
     // A quicker later tap may already own the loader; only the latest date clears it.
-    if (formattedSelectedDate == requested) dateLoading.value = false;
+    if (live.mounted && state.formattedSelectedDate == requested) {
+      state = state.copyWith(dateLoading: false);
+    }
   }
 
   Future<void> previousDay() async {
-    if (_isUpdatePending) return;
-    await setSelectedDate(selectedDate.value.subtract(const Duration(days: 1)));
+    if (_blocked) return;
+    await setSelectedDate(state.selectedDate.subtract(const Duration(days: 1)));
   }
 
   Future<void> nextDay() async {
-    if (_isUpdatePending) return;
-    await setSelectedDate(selectedDate.value.add(const Duration(days: 1)));
+    if (_blocked) return;
+    await setSelectedDate(state.selectedDate.add(const Duration(days: 1)));
   }
 
   Future<void> goToToday() async {
-    if (_isUpdatePending) return;
+    if (_blocked) return;
     await setSelectedDate(DateTime.now());
   }
 
   void _applySummaryData(Map<String, dynamic> summaryRes) {
     _serverDay = summaryRes;
-    _serverDayDate = formattedSelectedDate;
+    _serverDayDate = state.formattedSelectedDate;
     _renderDay();
   }
 
@@ -413,8 +499,11 @@ class DashboardController extends GetxController {
 
   void _renderCustomers() {
     final queued = api.queuedEntries(date: _ymd(DateTime.now()));
-    if (queued.isEmpty) return customers.assignAll(_serverCustomers);
-    customers.assignAll([
+    if (queued.isEmpty) {
+      state = state.copyWith(customers: List.of(_serverCustomers));
+      return;
+    }
+    state = state.copyWith(customers: [
       for (final c in _serverCustomers)
         queued.fold<Map<String, dynamic>>(
           c,
@@ -444,23 +533,6 @@ class DashboardController extends GetxController {
   }
 
   void _showDay(Map<String, dynamic> summaryRes) {
-    todaySummary.assignAll(summaryRes);
-    final summary = summaryRes['summary'] as Map? ?? {};
-    todayLiters.value = _asDouble(summary['totalLiters'], 0.0);
-    todayTotalAmount.value = _asDouble(summary['totalAmount'], 0.0);
-    todayEntriesDone.value =
-        int.tryParse('${summary['completedEntriesCount']}') ?? 0;
-    todayMissingCount.value =
-        int.tryParse('${summary['missingEntriesCount']}') ?? 0;
-    todayTotalCustomers.value =
-        int.tryParse('${summary['totalCustomers']}') ?? customers.length;
-    todaySentCount.value = int.tryParse('${summary['sentCount']}') ?? 0;
-    todayBillSentCount.value = int.tryParse('${summary['billSentCount']}') ?? 0;
-    todayOpenedCount.value = int.tryParse('${summary['openedCount']}') ?? 0;
-    todayPendingCount.value = int.tryParse('${summary['pendingCount']}') ?? 0;
-    todayFailedCount.value = int.tryParse('${summary['failedCount']}') ?? 0;
-    todayNotSentCount.value = int.tryParse('${summary['notSentCount']}') ?? 0;
-
     final rawList = (summaryRes['customers'] as List? ?? [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -475,18 +547,22 @@ class DashboardController extends GetxController {
       if (aNum != bNum) return aNum.compareTo(bNum);
       return '${cA['name']}'.compareTo('${cB['name']}');
     });
-    dailyCustomerItems.assignAll(rawList);
+    state = state.copyWith(
+      todaySummary: Map<String, dynamic>.of(summaryRes),
+      dailyCustomerItems: rawList,
+    );
   }
 
   Future<void> loadTodaySummary() async {
-    if (_isUpdatePending) return;
+    if (_blocked) return;
+    final live = ref;
     try {
-      final requested = formattedSelectedDate;
+      final requested = state.formattedSelectedDate;
       final summaryRes = await _freshRead(() => api.getDailySummary(date: requested));
       // Drop a slow response for a day the user already switched away from.
-      if (requested != formattedSelectedDate) return;
+      if (!live.mounted || requested != state.formattedSelectedDate) return;
       _applySummaryData(summaryRes);
-      if (isSelectedDateToday) {
+      if (state.isSelectedDateToday) {
         _saveCache();
       }
     } catch (_) {
@@ -495,22 +571,28 @@ class DashboardController extends GetxController {
   }
 
   Future<void> loadProfile() async {
-    if (_isUpdatePending) return;
+    if (_blocked) return;
+    final live = ref;
     try {
       final profile = await api.getProfile();
-      dairyName.value = '${profile['dairyName'] ?? ''}'.trim();
-      ownerName.value = '${profile['name'] ?? profile['fullName'] ?? ''}'
-          .trim();
+      if (!live.mounted) return;
+      setNames(
+        dairyName: '${profile['dairyName'] ?? ''}'.trim(),
+        ownerName: '${profile['name'] ?? profile['fullName'] ?? ''}'.trim(),
+      );
       _saveCache();
     } catch (exception) {
-      error.value = error.value.isEmpty ? exception.toString() : error.value;
+      if (!live.mounted) return;
+      if (state.error.isEmpty) state = state.copyWith(error: exception.toString());
     }
   }
 
   Future<void> loadCustomers() async {
-    if (_isUpdatePending) return;
+    if (_blocked) return;
+    final live = ref;
     try {
       final list = await _freshRead(api.getCustomers);
+      if (!live.mounted) return;
       list.sort((a, b) {
         final rawNumA = '${a['uniqueNumber'] ?? a['customerNumber'] ?? ''}'.trim();
         final rawNumB = '${b['uniqueNumber'] ?? b['customerNumber'] ?? ''}'.trim();
@@ -522,36 +604,49 @@ class DashboardController extends GetxController {
       _setCustomers(list);
       _saveCache();
     } catch (exception) {
-      error.value = exception.toString();
+      if (live.mounted) state = state.copyWith(error: exception.toString());
     }
   }
 
   Future<void> loadSettings() async {
-    if (_isUpdatePending) return;
+    if (_blocked) return;
+    final live = ref;
     try {
       final settings = await api.getSettings();
-      defaultLiters.value = _asDouble(settings['defaultLiters'], 1);
-      defaultPrice.value = _asDouble(settings['defaultPrice'], 0);
-      otherItemsEnabled.value = settings['otherItemsEnabled'] == true;
-      if (settings['plan'] is Map) {
-        plan.assignAll(Map<String, dynamic>.from(settings['plan'] as Map));
-      }
+      if (!live.mounted) return;
+      _applySettings(settings);
       _saveCache();
     } catch (exception) {
-      error.value = exception.toString();
+      if (live.mounted) state = state.copyWith(error: exception.toString());
     }
+  }
+
+  /// Shows names saved on the profile page before the server copy comes back.
+  void setNames({String? dairyName, String? ownerName}) {
+    state = state.copyWith(dairyName: dairyName, ownerName: ownerName);
+  }
+
+  /// Shows default liters/price saved on the settings page before the server copy comes back.
+  void setDefaults({required double liters, required double price}) {
+    state = state.copyWith(defaultLiters: liters, defaultPrice: price);
+  }
+
+  @visibleForTesting
+  void setPlan(Map<String, dynamic> plan) {
+    state = state.copyWith(plan: Map<String, dynamic>.of(plan));
   }
 
   /// Flips the switch instantly; reverts if the server rejects it.
   Future<bool> setOtherItemsEnabled(bool enabled) async {
-    final previous = otherItemsEnabled.value;
-    otherItemsEnabled.value = enabled;
+    final live = ref;
+    final previous = state.otherItemsEnabled;
+    state = state.copyWith(otherItemsEnabled: enabled);
     try {
       await api.setOtherItemsEnabled(enabled);
-      _saveCache();
+      if (live.mounted) _saveCache();
       return true;
     } catch (_) {
-      otherItemsEnabled.value = previous;
+      if (live.mounted) state = state.copyWith(otherItemsEnabled: previous);
       return false;
     }
   }
@@ -566,7 +661,7 @@ class DashboardController extends GetxController {
     try {
       await api.addOtherItem(
         customerId,
-        date: date ?? selectedDate.value,
+        date: date ?? state.selectedDate,
         name: name,
         amount: amount,
       );
@@ -583,14 +678,16 @@ class DashboardController extends GetxController {
     DateTime? date,
     String? mode,
   }) async {
+    final live = ref;
     try {
       await api.queueMilkEntry(
         customerId,
-        date: date ?? selectedDate.value,
+        date: date ?? state.selectedDate,
         liters: liters,
         price: price,
         mode: mode,
       );
+      if (!live.mounted) return true;
       // Stored on the phone: show it now; the server copy replaces it once it is in.
       refreshQueuedEntries();
       unawaited(api.flushOutbox().then((_) {
@@ -602,13 +699,5 @@ class DashboardController extends GetxController {
     } catch (_) {
       return false;
     }
-  }
-
-  void setSearch(String value) =>
-      searchQuery.value = value.trim().toLowerCase();
-
-  double _asDouble(dynamic value, double fallback) {
-    if (value is num) return value.toDouble();
-    return double.tryParse('$value') ?? fallback;
   }
 }

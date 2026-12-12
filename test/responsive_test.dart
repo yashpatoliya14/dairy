@@ -1,4 +1,5 @@
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
@@ -171,7 +172,7 @@ void main() {
   testWidgets('dashboard tabs fit a 320dp phone at 1.3x text', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
-    Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
 
@@ -184,7 +185,7 @@ void main() {
   testWidgets('back in the app after a while: the open Customers tab reloads its list', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
-    Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Customers')));
@@ -201,7 +202,7 @@ void main() {
   testWidgets('Back on a main tab asks before leaving: Stay keeps the app, Exit closes it', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
-    Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     final platformCalls = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       platformCalls.add(call.method);
@@ -231,7 +232,7 @@ void main() {
   testWidgets('Settings > Change plan opens a full plans screen on a 320dp phone', (tester) async {
     smallPhone(tester);
     final api = _FakeApi();
-    Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
     await _settle(tester);
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));

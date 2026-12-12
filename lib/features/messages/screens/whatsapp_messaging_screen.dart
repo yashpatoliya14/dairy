@@ -7,7 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:dairy/ui/app_date_picker.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/customers/customer_search.dart';
@@ -368,8 +368,7 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
       Get.isRegistered<AppLanguageController>() ? Get.find<AppLanguageController>().language.value : null;
 
   Future<void> _sendSingleWhatsApp(Map<String, dynamic> item) async {
-    final noDaily = Get.isRegistered<DashboardController>() &&
-        !Get.find<DashboardController>().dailyMessagesAllowed;
+    final noDaily = !(dashboardStateOrNull()?.dailyMessagesAllowed ?? true);
     // No bill at all in the plan: explain and offer an upgrade.
     if (noDaily && apiBillKinds().isEmpty) {
       blockIfNoDailyPlan(context);
@@ -901,11 +900,9 @@ class WhatsAppMessagingScreenState extends State<WhatsAppMessagingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dashboardCtrl = Get.isRegistered<DashboardController>()
-        ? Get.find<DashboardController>()
-        : null;
-    final dairy = dashboardCtrl != null && dashboardCtrl.dairyName.value.isNotEmpty
-        ? dashboardCtrl.dairyName.value
+    final dashName = dashboardStateOrNull()?.dairyName ?? '';
+    final dairy = dashName.isNotEmpty
+        ? dashName
         : '${_dailyData?['dairyName'] ?? ''}'.trim();
     final dairyName = dairy.isNotEmpty ? dairy : T.t('Dairy Desk');
     final customers = _filteredCustomers();

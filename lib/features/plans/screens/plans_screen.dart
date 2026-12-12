@@ -7,7 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/resume_refresh.dart';
@@ -22,20 +23,21 @@ const _page = Color(0xfff3f6f4);
 const _tint = Color(0xfff4faf6);
 
 /// Pick Starter / Standard / Custom and pay with Razorpay. Prices come from the server.
-class PlansScreen extends StatefulWidget {
-  const PlansScreen({super.key, required this.controller});
-
-  final DashboardController controller;
+class PlansScreen extends ConsumerStatefulWidget {
+  const PlansScreen({super.key});
 
   @override
-  State<PlansScreen> createState() => _PlansScreenState();
+  ConsumerState<PlansScreen> createState() => _PlansScreenState();
 }
 
-class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
+class _PlansScreenState extends ConsumerState<PlansScreen> with ResumeRefreshMixin {
+  DashboardNotifier get _dash => ref.read(dashboardProvider.notifier);
+  Map<String, dynamic> get _plan => ref.read(dashboardProvider).plan;
+
   /// Prices and credit may have changed (plan bought on another phone): fetch them again.
   @override
   void onAppResumed() {
-    widget.controller.loadSettings();
+    _dash.loadSettings();
     _api.clearPlanQuotes();
     _refreshQuote();
   }
@@ -50,7 +52,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
   String? _quoteError;
   Timer? _debounce;
 
-  ApiService get _api => widget.controller.api;
+  ApiService get _api => _dash.api;
 
   static const _rank = {'starter': 1, 'standard': 2, 'custom': 3};
 
@@ -61,11 +63,11 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
   }
 
   /// On an active yearly plan, monthly is hidden until it ends.
-  bool get _onYearly => _currentTier != null && widget.controller.plan['periodMonths'] == 12;
+  bool get _onYearly => _currentTier != null && _plan['periodMonths'] == 12;
 
   /// Active plan's tier, so its card can say "Current plan".
-  String? get _currentTier => widget.controller.plan['status'] == 'active'
-      ? '${widget.controller.plan['tier']}'
+  String? get _currentTier => _plan['status'] == 'active'
+      ? '${_plan['tier']}'
       : null;
 
   bool _paying = false; // order being created: blocks a second tap
@@ -93,11 +95,11 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
   @override
   void initState() {
     super.initState();
-    final count = widget.controller.customers.length;
+    final count = ref.read(dashboardProvider).customers.length;
     _customCount = count > _customMin ? ((count + 99) ~/ 100) * 100 : _customMin;
     // Open on the user's own plan, so "Change plan" starts from what they have
     // and its price (fetched at app start) is on screen at once.
-    final start = widget.controller.currentPlanSelection;
+    final start = ref.read(dashboardProvider).currentPlanSelection;
     _tier = '${start['tier']}';
     _yearly = start['periodMonths'] == 12;
     if (_tier == 'custom') _customCount = (start['customers'] as num?)?.toInt() ?? _customCount;
@@ -248,7 +250,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
         }
       }
       try {
-        await widget.controller.loadSettings();
+        await _dash.loadSettings();
       } catch (e) {
         debugPrint('Settings refresh after payment failed: $e');
       }
@@ -259,7 +261,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => _ActivatedDialog(plan: widget.controller.plan, topupMessages: topup),
+      builder: (ctx) => _ActivatedDialog(plan: _plan, topupMessages: topup),
     );
     // A top-up keeps the plans screen open; a new plan returns to Settings.
     if (topup != null) {
@@ -304,6 +306,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(dashboardProvider.select((s) => s.plan)); // current-plan badge follows reloads
     // Only trust a quote priced for what is on screen now (fresh, or cached earlier).
     final q = _invalidReason != null
         ? null
@@ -604,7 +607,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
   int _topupPick = 500;
 
   /// Extra messages can be bought while a plan or the free trial is running.
-  bool get _canTopUp => const ['active', 'trial'].contains(widget.controller.plan['status']);
+  bool get _canTopUp => const ['active', 'trial'].contains(_plan['status']);
 
   Widget _topupCard() => _Entrance(
         order: 3,
@@ -689,7 +692,7 @@ class _PlansScreenState extends State<PlansScreen> with ResumeRefreshMixin {
     try {
       await _api.resetPlanForTesting();
       _api.clearPlanQuotes();
-      await widget.controller.loadSettings();
+      await _dash.loadSettings();
       if (!mounted) return;
       setState(() {
         _tier = 'standard';

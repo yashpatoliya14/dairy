@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:dairy/ui/app_date_picker.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
 import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
@@ -749,7 +748,6 @@ class _MonthlyEntriesScreenState extends State<MonthlyEntriesScreen> with Resume
         : (existingEntry != null ? _asDouble(existingEntry['price']) : controller.customerDefaultPrice);
     await showMilkEntryDialog(
       context,
-      controller: Get.find<DashboardController>(),
       date: DateTime(controller.selectedYear.value, controller.selectedMonth.value, day),
       customerId: controller.customerId,
       name: controller.customerName,

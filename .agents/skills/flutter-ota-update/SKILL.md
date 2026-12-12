@@ -16,7 +16,7 @@ This skill details the architecture and step-by-step workflow for distributing a
                       +---------------------------------------+
                       |       Flutter App (Client)            |
                       | - AppUpdateService (periodic check)   |
-                      | - DashboardController.load() (gate)   |
+                      | - DashboardNotifier.load() (gate)     |
                       | - AppUpdateScreen (lockout UI)        |
                       +-------------------+-------------------+
                                           |
@@ -49,7 +49,7 @@ This skill details the architecture and step-by-step workflow for distributing a
 
 2. **Background Check & Mandatory Lockout**:
    - `AppUpdateService` polls `GET /app/version` silently on launch and periodically.
-   - `DashboardController.load()` checks for updates before fetching any dashboard data.
+   - `DashboardNotifier.load()` checks for updates before fetching any dashboard data.
    - If `hasUpdate == true` or `mustForceUpdate == true`:
      - Loading dashboard is immediately halted.
      - `AppUpdateScreen` is displayed covering the screen.

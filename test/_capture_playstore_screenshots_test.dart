@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/plans/screens/plans_screen.dart';
 import 'package:dairy/features/entries/screens/daily_collection_screen.dart';
@@ -16,6 +18,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 class _ShotApi extends ApiService {
   _ShotApi() : super(baseUrl: 'http://localhost:3000');
@@ -399,9 +402,10 @@ Future<void> _captureShots(
   addTearDown(tester.view.reset);
 
   final api = _ShotApi();
-  final ctrl = Get.put(DashboardController(api));
+  resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+  final ctrl = appContainer.read(dashboardProvider.notifier);
   await ctrl.load();
-  ctrl.plan.assignAll({
+  ctrl.setPlan({
     'status': 'active',
     'tier': 'standard',
     'customers': 300,
@@ -421,7 +425,7 @@ Future<void> _captureShots(
 
   Future<void> pumpAndCapture(Widget child, String file) async {
     final key = GlobalKey();
-    await tester.pumpWidget(
+    await tester.pumpWidget(withProviders(
       RepaintBoundary(
         key: key,
         child: GetMaterialApp(
@@ -434,7 +438,7 @@ Future<void> _captureShots(
           theme: _shotTheme,
           home: child,
         ),
-      ),
+      )),
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
@@ -453,17 +457,16 @@ Future<void> _captureShots(
   final screens = <String, Widget Function()>{
     'dashboard': () => DashboardScreen(
       api: api,
-      controller: ctrl,
       onNavigateTab: (_) {},
       onOpenAddCustomer: () {},
       onOpenBulkAdd: () {},
     ),
     'daily': () => Scaffold(
       backgroundColor: const Color(0xfff1f5f9),
-      body: DailyCollectionScreen(api: api, controller: ctrl),
+      body: DailyCollectionScreen(api: api),
     ),
     'monthly': () => MonthlyEntriesScreen(api: api, customer: customer),
-    'plans': () => PlansScreen(controller: ctrl),
+    'plans': () => const PlansScreen(),
   };
 
   for (final (size, screen, file) in shots) {

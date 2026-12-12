@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
 import 'package:dairy/core/api/api_service.dart';
@@ -175,15 +175,12 @@ class _ProfilePageState extends State<ProfilePage> {
                                 dairyName: dairyNameCtrl.text.trim(),
                                 phoneNumber: phoneCtrl.text.trim(),
                               );
-                              if (Get.isRegistered<DashboardController>()) {
-                                final dashCtrl =
-                                    Get.find<DashboardController>();
-                                dashCtrl.dairyName.value = dairyNameCtrl.text
-                                    .trim();
-                                dashCtrl.ownerName.value =
+                              dashboardOrNull()?.setNames(
+                                dairyName: dairyNameCtrl.text.trim(),
+                                ownerName:
                                     '${firstNameCtrl.text.trim()} ${lastNameCtrl.text.trim()}'
-                                        .trim();
-                              }
+                                        .trim(),
+                              );
                               if (bottomSheetContext.mounted) {
                                 Navigator.pop(bottomSheetContext, true);
                               }
@@ -297,11 +294,7 @@ class _ProfilePageState extends State<ProfilePage> {
             '${profile['name'] ?? '${profile['firstName'] ?? ''} ${profile['lastName'] ?? ''}'}'
                 .trim();
 
-        // Access dashboard controller observables if registered
-        DashboardController? dashCtrl;
-        if (Get.isRegistered<DashboardController>()) {
-          dashCtrl = Get.find<DashboardController>();
-        }
+        final dash = dashboardStateOrNull();
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
@@ -449,7 +442,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: _buildMetricTile(
                             label: T.t('Default Delivery'),
                             value:
-                                '${dashCtrl?.defaultLiters.value.toStringAsFixed(1) ?? '1.0'} L',
+                                '${dash?.defaultLiters.toStringAsFixed(1) ?? '1.0'} L',
                             icon: LucideIcons.milk,
                             color: const Color(0xff0284c7),
                             bg: const Color(0xffe0f2fe),
@@ -460,7 +453,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: _buildMetricTile(
                             label: T.t('Default Price'),
                             value:
-                                '₹${dashCtrl?.defaultPrice.value.toStringAsFixed(1) ?? '60.0'}',
+                                '₹${dash?.defaultPrice.toStringAsFixed(1) ?? '60.0'}',
                             icon: LucideIcons.indianRupee,
                             color: const Color(0xff16a34a),
                             bg: const Color(0xffdcfce7),
@@ -475,7 +468,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: _buildMetricTile(
                             label: T.t('Active Customers'),
                             value:
-                                '${dashCtrl?.customers.length ?? 0} ${T.t("Members")}',
+                                '${dash?.customers.length ?? 0} ${T.t("Members")}',
                             icon: LucideIcons.users,
                             color: const Color(0xff7c3aed),
                             bg: const Color(0xffede9fe),

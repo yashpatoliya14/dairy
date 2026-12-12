@@ -29,9 +29,13 @@ lib/
 ## State management: Riverpod (migration in progress)
 - Target: `flutter_riverpod` 3 (`Notifier` / `AsyncNotifier`, no code generation). New state goes in
   `features/<feature>/state/` as providers; widgets watch only what they show (`ref.watch(p.select(...))`).
-- Until each feature is migrated, its GetX controller (`app/app_controller.dart`,
-  `features/dashboard/state/dashboard_controller.dart`, `features/entries/state/monthly_entries_controller.dart`)
-  stays the source of truth: do not add new GetX controllers or `.obs` fields.
+- Migrated: app session (`app/app_session.dart`), bottom bar order, dashboard
+  (`features/dashboard/state/dashboard_notifier.dart`: immutable `DashboardState`, `dashboardProvider`).
+  Not yet: `features/entries/state/monthly_entries_controller.dart` and screen-local `.obs` fields;
+  do not add new GetX controllers or `.obs` fields.
+- Code outside widgets reads providers through `appContainer` (`app/providers.dart`); tests swap the
+  API with `resetAppContainer(overrides: [apiProvider.overrideWithValue(fake)])` and wrap
+  `pumpWidget` in `withProviders` (`test/test_scope.dart`).
 - Speed check: `flutter test test_perf/perf_baseline_test.dart`, compared with `test_perf/BASELINE.md`.
 
 ---

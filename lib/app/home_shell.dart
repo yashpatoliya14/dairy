@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:dairy/app/nav_order.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/customers/customer_search.dart';
 import 'package:dairy/core/api/api_service.dart';
@@ -125,16 +125,14 @@ class _DashboardState extends ConsumerState<Dashboard> {
     });
   }
 
-  late final DashboardController controller;
+  DashboardNotifier get controller => ref.read(dashboardProvider.notifier);
   final GlobalKey<WhatsAppMessagingScreenState> _messagesKey =
       GlobalKey<WhatsAppMessagingScreenState>();
 
   @override
   void initState() {
     super.initState();
-    controller = Get.isRegistered<DashboardController>()
-        ? Get.find<DashboardController>()
-        : Get.put(DashboardController(widget.api));
+    unawaited(controller.start());
     ResumeRefresh.ticks.addListener(_onAppResumed);
     ApiService.dataChanged.addListener(_onDataChanged);
 
@@ -161,17 +159,14 @@ class _DashboardState extends ConsumerState<Dashboard> {
     );
   }
 
-  Future<void> _openAddCustomer(
-    BuildContext context,
-    DashboardController controller,
-  ) async {
+  Future<void> _openAddCustomer(BuildContext context) async {
     // Fire background settings load without blocking UI navigation
     controller.loadSettings().catchError((_) {});
     final added = await openPage<bool>(
       () => CreateCustomerPage(
         api: widget.api,
-        defaultLiters: controller.defaultLiters.value,
-        defaultPrice: controller.defaultPrice.value,
+        defaultLiters: ref.read(dashboardProvider).defaultLiters,
+        defaultPrice: ref.read(dashboardProvider).defaultPrice,
       ),
     );
     if (added == true) {
@@ -219,20 +214,19 @@ class _DashboardState extends ConsumerState<Dashboard> {
             children: [
               DashboardScreen(
                 api: widget.api,
-                controller: controller,
                 onNavigateTab: (tabIndex) {
                   if (tabIndex == 2) {
                     _messagesKey.currentState?.reload();
                   }
                   setState(() => _currentTab = tabIndex);
                 },
-                onOpenAddCustomer: () => _openAddCustomer(context, controller),
+                onOpenAddCustomer: () => _openAddCustomer(context),
                 onOpenBulkAdd: () => openPage(
                   () => BulkAddCustomersScreen(
                     api: widget.api,
-                    initialDefaultLiters: controller.defaultLiters.value,
-                    initialDefaultPrice: controller.defaultPrice.value,
-                    existingCustomers: controller.customers.toList(),
+                    initialDefaultLiters: ref.read(dashboardProvider).defaultLiters,
+                    initialDefaultPrice: ref.read(dashboardProvider).defaultPrice,
+                    existingCustomers: ref.read(dashboardProvider).customers,
                     onSuccess: () async {
                       await controller.loadCustomers();
                       await controller.loadTodaySummary();
@@ -240,13 +234,12 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   ),
                 ),
               ),
-              _buildCustomersView(context, controller),
-              WhatsAppMessagingScreen(key: _messagesKey, api: widget.api),
-              SettingsPage(
+              _CustomersTab(
                 api: widget.api,
-                defaultLiters: controller.defaultLiters.value,
-                defaultPrice: controller.defaultPrice.value,
+                onAddCustomer: () => _openAddCustomer(context),
               ),
+              WhatsAppMessagingScreen(key: _messagesKey, api: widget.api),
+              SettingsPage(api: widget.api),
             ],
           ),
           bottomNavigationBar: Container(
@@ -277,7 +270,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 for (final page in slots)
                   if (page == null)
                     _VoiceNavButton(
-                      onTap: () => showVoiceEntrySheet(context, controller),
+                      onTap: () => showVoiceEntrySheet(context),
                     )
                   else
                     NavigationDestination(
@@ -291,177 +284,209 @@ class _DashboardState extends ConsumerState<Dashboard> {
       );
     });
   }
+}
 
-  Widget _buildCustomersView(
-    BuildContext context,
-    DashboardController controller,
-  ) {
-    return Obx(() {
-      final query = controller.searchQuery.value;
-      final visible = controller.customers
-          .where((customer) => matchesCustomerSearch(customer, query))
-          .toList();
+/// Customers tab. The search text lives here, so typing rebuilds only this tab.
+class _CustomersTab extends ConsumerStatefulWidget {
+  const _CustomersTab({required this.api, required this.onAddCustomer});
 
-      visible.sort((a, b) {
-        final rawNumA =
-            '${a['uniqueNumber'] ?? a['customerNumber'] ?? a['number'] ?? ''}'
-                .trim();
-        final rawNumB =
-            '${b['uniqueNumber'] ?? b['customerNumber'] ?? b['number'] ?? ''}'
-                .trim();
-        final numA =
-            int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-        final numB =
-            int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-        if (numA != numB) return numA.compareTo(numB);
-        return '${a['name']}'.compareTo('${b['name']}');
-      });
+  final ApiService api;
+  final VoidCallback onAddCustomer;
 
-      return Scaffold(
-        backgroundColor: const Color(0xfff1f5f9),
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          backgroundColor: const Color(0xff1b4d36),
-          title: AppHeaderTitle(
-            icon: LucideIcons.users,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  controller.dairyName.value.isEmpty
-                      ? T.t('Dairy Desk')
-                      : controller.dairyName.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.spaceGrotesk(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.2,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // In the header, not floating over the list, and never disabled by a background refresh.
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton.icon(
-                onPressed: () => _openAddCustomer(context, controller),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xff1b4d36),
-                  minimumSize: const Size(48, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(LucideIcons.userPlus, size: 18),
-                // Small phones: the short label keeps the screen title readable.
-                label: Text(
-                  T.t(
-                    MediaQuery.sizeOf(context).width < 360
-                        ? 'Add'
-                        : 'Add customer',
-                  ),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
+  @override
+  ConsumerState<_CustomersTab> createState() => _CustomersTabState();
+}
+
+class _CustomersTabState extends ConsumerState<_CustomersTab> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  DashboardNotifier get controller => ref.read(dashboardProvider.notifier);
+
+  void _setQuery(String value) =>
+      setState(() => _query = value.trim().toLowerCase());
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dash = ref.watch(dashboardProvider.select((s) => (
+          customers: s.customers,
+          dairyName: s.dairyName,
+          loading: s.loading,
+          error: s.error,
+        )));
+    final query = _query;
+    final visible = dash.customers
+        .where((customer) => matchesCustomerSearch(customer, query))
+        .toList();
+
+    visible.sort((a, b) {
+      final rawNumA =
+          '${a['uniqueNumber'] ?? a['customerNumber'] ?? a['number'] ?? ''}'
+              .trim();
+      final rawNumB =
+          '${b['uniqueNumber'] ?? b['customerNumber'] ?? b['number'] ?? ''}'
+              .trim();
+      final numA =
+          int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
+      final numB =
+          int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
+      if (numA != numB) return numA.compareTo(numB);
+      return '${a['name']}'.compareTo('${b['name']}');
+    });
+
+    return Scaffold(
+      backgroundColor: const Color(0xfff1f5f9),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        backgroundColor: const Color(0xff1b4d36),
+        title: AppHeaderTitle(
+          icon: LucideIcons.users,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                dash.dairyName.isEmpty
+                    ? T.t('Dairy Desk')
+                    : dash.dairyName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.spaceGrotesk(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.2,
+                  color: Colors.white,
                 ),
               ),
-            ),
-          ],
-        ),
-        body: RefreshIndicator(
-          onRefresh: controller.load,
-          child: PagedListView<Map<String, dynamic>>(
-            items: visible,
-            itemBuilder: (context, customer) => CustomerTile(
-              customer: customer,
-              api: widget.api,
-              onChanged: () async {
-                await controller.loadCustomers();
-                await controller.loadTodaySummary();
-              },
-            ),
-            padding: EdgeInsets.fromLTRB(
-              pagePadding(context).horizontal / 2,
-              10,
-              pagePadding(context).horizontal / 2,
-              100,
-            ),
-            header: [
-              Container(
-                height: 44,
-                margin: const EdgeInsets.only(bottom: 10),
-                child: TextField(
-                  textInputAction: TextInputAction.search,
-                  onChanged: controller.setSearch,
-                  style: const TextStyle(fontSize: 14),
-                  decoration: InputDecoration(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 0,
-                    ),
-                    hintText: T.t('Search by name or customer number'),
-                    hintStyle: const TextStyle(fontSize: 13),
-                    prefixIcon: const Icon(LucideIcons.search, size: 18),
-                    suffixIcon: controller.searchQuery.value.isNotEmpty
-                        ? IconButton(
-                            tooltip: T.t('Clear search'),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                            icon: const Icon(LucideIcons.x, size: 14),
-                            onPressed: () => controller.setSearch(''),
-                          )
-                        : null,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xffe2e8f0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xffe2e8f0)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xff2d7a55)),
-                    ),
-                    fillColor: Colors.white,
-                    filled: true,
-                  ),
-                ),
-              ),
-              // shortcut: Bulk Add banner moved to Dashboard Quick Actions
-              if (controller.loading.value && controller.customers.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(30),
-                    child: DairyMilkLoader(
-                      size: 48,
-                      message: 'Loading customers...',
-                    ),
-                  ),
-                )
-              else if (controller.error.isNotEmpty &&
-                  controller.customers.isEmpty)
-                ErrorState(
-                  message: controller.error.value,
-                  onRetry: controller.load,
-                )
-              else if (visible.isEmpty)
-                EmptyState(hasSearch: query.isNotEmpty),
             ],
           ),
         ),
-      );
-    });
+        // In the header, not floating over the list, and never disabled by a background refresh.
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: widget.onAddCustomer,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xff1b4d36),
+                minimumSize: const Size(48, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(LucideIcons.userPlus, size: 18),
+              // Small phones: the short label keeps the screen title readable.
+              label: Text(
+                T.t(
+                  MediaQuery.sizeOf(context).width < 360
+                      ? 'Add'
+                      : 'Add customer',
+                ),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: controller.load,
+        child: PagedListView<Map<String, dynamic>>(
+          items: visible,
+          itemBuilder: (context, customer) => CustomerTile(
+            customer: customer,
+            api: widget.api,
+            onChanged: () async {
+              await controller.loadCustomers();
+              await controller.loadTodaySummary();
+            },
+          ),
+          padding: EdgeInsets.fromLTRB(
+            pagePadding(context).horizontal / 2,
+            10,
+            pagePadding(context).horizontal / 2,
+            100,
+          ),
+          header: [
+            Container(
+              height: 44,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: TextField(
+                textInputAction: TextInputAction.search,
+                controller: _search,
+                onChanged: _setQuery,
+                style: const TextStyle(fontSize: 14),
+                decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 0,
+                  ),
+                  hintText: T.t('Search by name or customer number'),
+                  hintStyle: const TextStyle(fontSize: 13),
+                  prefixIcon: const Icon(LucideIcons.search, size: 18),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: T.t('Clear search'),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          icon: const Icon(LucideIcons.x, size: 14),
+                          onPressed: () {
+                            _search.clear();
+                            _setQuery('');
+                          },
+                        )
+                      : null,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xffe2e8f0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xffe2e8f0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xff2d7a55)),
+                  ),
+                  fillColor: Colors.white,
+                  filled: true,
+                ),
+              ),
+            ),
+            // shortcut: Bulk Add banner moved to Dashboard Quick Actions
+            if (dash.loading && dash.customers.isEmpty)
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.all(30),
+                  child: DairyMilkLoader(
+                    size: 48,
+                    message: 'Loading customers...',
+                  ),
+                ),
+              )
+            else if (dash.error.isNotEmpty && dash.customers.isEmpty)
+              ErrorState(
+                message: dash.error,
+                onRetry: controller.load,
+              )
+            else if (visible.isEmpty)
+              EmptyState(hasSearch: query.isNotEmpty),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -43,7 +43,7 @@ Schema changes go in `src/migrations/run-migration.ts` (idempotent SQL, runs at 
 
 ## 4. Features and flows
 
-### Dashboard (`lib/features/dashboard/screens/dashboard_screen.dart`, `DashboardController`)
+### Dashboard (`lib/features/dashboard/screens/dashboard_screen.dart`, `DashboardNotifier` / `dashboardProvider`)
 - Startup shows **cached** data instantly (`SharedPreferences`), then refreshes via one `GET /customers/bootstrap` (profile, settings, customers with balances, today's summary). Only a first launch waits on the network.
 - Four KPI cards: Total Milk, Total Amount, Collection Progress, Messages — values only, no subtitle lines.
 - Date switcher (prev / calendar / today / next): sets `dateLoading`, shows `DateSwitchProgressLine`, fades the figures and shows a spinner; a slow response for an older date is dropped.

@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'dart:async';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/ui/ui.dart';
@@ -46,7 +45,6 @@ class CustomerTile extends StatelessWidget {
     // Same dialog as the daily collection screen; the customer page records today's milk
     await showMilkEntryDialog(
       context,
-      controller: Get.find<DashboardController>(),
       date: DateTime.now(),
       customerId: customerId,
       name: '${customer['name'] ?? customer['fullName'] ?? 'Customer'}'.trim(),

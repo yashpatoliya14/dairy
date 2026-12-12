@@ -1,40 +1,33 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:dairy/ui/ui.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/customers/customer_search.dart';
 import 'package:dairy/features/entries/widgets/milk_entry_dialog.dart';
 import 'package:dairy/ui/paged_list_view.dart';
 
-class DailyCollectionScreen extends StatefulWidget {
+class DailyCollectionScreen extends ConsumerStatefulWidget {
   const DailyCollectionScreen({
     super.key,
     required this.api,
-    required this.controller,
   });
 
   final ApiService api;
-  final DashboardController controller;
 
   @override
-  State<DailyCollectionScreen> createState() => _DailyCollectionScreenState();
+  ConsumerState<DailyCollectionScreen> createState() => _DailyCollectionScreenState();
 }
 
-class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
+class _DailyCollectionScreenState extends ConsumerState<DailyCollectionScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final RxString _searchQuery = ''.obs;
-
-  @override
-  void initState() {
-    super.initState();
-    // Default to 'all' so distributors see all customers
-    widget.controller.setDailyFilter('all');
-  }
+  String _query = '';
+  // 'all' or 'completed'; opens on 'all' so distributors see every customer.
+  String _filter = 'all';
 
   @override
   void dispose() {
@@ -64,223 +57,222 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
+    final dash = ref.watch(dashboardProvider);
+    final controller = ref.read(dashboardProvider.notifier);
 
-    return Obx(() {
-      final completedCount = controller.todayEntriesDone.value;
+    final completedCount = dash.todayEntriesDone;
 
-      final allItems = controller.dailyCustomerItems;
-      final filter = controller.dailyFilter.value;
+    final allItems = dash.dailyCustomerItems;
+    final filter = _filter;
 
-      final filteredByTab = allItems.where((item) {
-        final hasEntry = item['hasEntry'] == true || item['entry'] != null;
-        if (filter == 'completed') return hasEntry;
-        // 'all' includes all customers
-        return true;
-      }).toList();
+    final filteredByTab = allItems.where((item) {
+      final hasEntry = item['hasEntry'] == true || item['entry'] != null;
+      if (filter == 'completed') return hasEntry;
+      // 'all' includes all customers
+      return true;
+    }).toList();
 
-      String normalizeDigits(String s) {
-        const gujToEng = {
-          '૦': '0',
-          '૧': '1',
-          '૨': '2',
-          '૩': '3',
-          '૪': '4',
-          '૫': '5',
-          '૬': '6',
-          '૭': '7',
-          '૮': '8',
-          '૯': '9',
-          '०': '0',
-          '१': '1',
-          '२': '2',
-          '३': '3',
-          '४': '4',
-          '५': '5',
-          '६': '6',
-          '७': '7',
-          '८': '8',
-          '९': '9',
-        };
-        var res = s;
-        gujToEng.forEach((guj, eng) {
-          res = res.replaceAll(guj, eng);
-        });
-        return res;
-      }
-
-      final displayedItems = filteredByTab
-          .where(
-            (item) => matchesCustomerSearch(
-              item['customer'] as Map? ?? {},
-              _searchQuery.value,
-            ),
-          )
-          .toList();
-
-      displayedItems.sort((a, b) {
-        final custA = a['customer'] as Map? ?? {};
-        final custB = b['customer'] as Map? ?? {};
-        final rawNumA = normalizeDigits(
-          '${custA['uniqueNumber'] ?? custA['customerNumber'] ?? ''}'.trim(),
-        );
-        final rawNumB = normalizeDigits(
-          '${custB['uniqueNumber'] ?? custB['customerNumber'] ?? ''}'.trim(),
-        );
-        final numA =
-            int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-        final numB =
-            int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
-        if (numA != numB) return numA.compareTo(numB);
-        return '${custA['name']}'.compareTo('${custB['name']}');
+    String normalizeDigits(String s) {
+      const gujToEng = {
+        '૦': '0',
+        '૧': '1',
+        '૨': '2',
+        '૩': '3',
+        '૪': '4',
+        '૫': '5',
+        '૬': '6',
+        '૭': '7',
+        '૮': '8',
+        '૯': '9',
+        '०': '0',
+        '१': '1',
+        '२': '2',
+        '३': '3',
+        '४': '4',
+        '५': '5',
+        '६': '6',
+        '७': '7',
+        '८': '8',
+        '९': '9',
+      };
+      var res = s;
+      gujToEng.forEach((guj, eng) {
+        res = res.replaceAll(guj, eng);
       });
+      return res;
+    }
 
-      return Scaffold(
-        backgroundColor: const Color(0xfff1f5f9),
-        appBar: AppBar(
-          elevation: 0,
-          backgroundColor: const Color(0xff1b4d36),
-          leading: IconButton(
-            tooltip: T.t('Back'),
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => closePage(),
+    final displayedItems = filteredByTab
+        .where(
+          (item) => matchesCustomerSearch(
+            item['customer'] as Map? ?? {},
+            _query,
           ),
-          title: AppHeaderTitle(icon: LucideIcons.clipboardCheck, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                T.t('Collection Progress'),
-                style: GoogleFonts.spaceGrotesk(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              Text(
-                _formatDateTitle(controller.selectedDate.value),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xffdcefe3),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          )),
-        ),
-        body: RefreshIndicator(
-          onRefresh: controller.loadTodaySummary,
-          child: PagedListView<Map<String, dynamic>>(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-            items: displayedItems,
-            itemBuilder: _buildCustomerCard,
-            header: [
-              // Filter Chips: Strictly 2 tabs (All, Completed)
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildFilterChip(
-                      label: '${T.t("All")} (${allItems.length})',
-                      selected: filter == 'all',
-                      onSelected: () => controller.setDailyFilter('all'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildFilterChip(
-                      label: '✓ ${T.t("Completed")} ($completedCount)',
-                      selected: filter == 'completed',
-                      onSelected: () => controller.setDailyFilter('completed'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
+        )
+        .toList();
 
-              // Search Bar
+    displayedItems.sort((a, b) {
+      final custA = a['customer'] as Map? ?? {};
+      final custB = b['customer'] as Map? ?? {};
+      final rawNumA = normalizeDigits(
+        '${custA['uniqueNumber'] ?? custA['customerNumber'] ?? ''}'.trim(),
+      );
+      final rawNumB = normalizeDigits(
+        '${custB['uniqueNumber'] ?? custB['customerNumber'] ?? ''}'.trim(),
+      );
+      final numA =
+          int.tryParse(rawNumA.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
+      final numB =
+          int.tryParse(rawNumB.replaceAll(RegExp(r'[^0-9]'), '')) ?? 999999;
+      if (numA != numB) return numA.compareTo(numB);
+      return '${custA['name']}'.compareTo('${custB['name']}');
+    });
+
+    return Scaffold(
+      backgroundColor: const Color(0xfff1f5f9),
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: const Color(0xff1b4d36),
+        leading: IconButton(
+          tooltip: T.t('Back'),
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => closePage(),
+        ),
+        title: AppHeaderTitle(icon: LucideIcons.clipboardCheck, child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              T.t('Collection Progress'),
+              style: GoogleFonts.spaceGrotesk(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            Text(
+              _formatDateTitle(dash.selectedDate),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xffdcefe3),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        )),
+      ),
+      body: RefreshIndicator(
+        onRefresh: controller.loadTodaySummary,
+        child: PagedListView<Map<String, dynamic>>(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+          items: displayedItems,
+          itemBuilder: _buildCustomerCard,
+          header: [
+            // Filter Chips: Strictly 2 tabs (All, Completed)
+            Row(
+              children: [
+                Expanded(
+                  child: _buildFilterChip(
+                    label: '${T.t("All")} (${allItems.length})',
+                    selected: filter == 'all',
+                    onSelected: () => setState(() => _filter = 'all'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildFilterChip(
+                    label: '✓ ${T.t("Completed")} ($completedCount)',
+                    selected: filter == 'completed',
+                    onSelected: () => setState(() => _filter = 'completed'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Search Bar
+            Container(
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xffe2e8f0)),
+              ),
+              child: TextField(textInputAction: TextInputAction.search, 
+                controller: _searchController,
+                onChanged: (val) => setState(() => _query = val),
+                style: const TextStyle(fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: T.t('Search (Name, Number)'),
+                  hintStyle: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade400,
+                  ),
+                  prefixIcon: const Icon(
+                    LucideIcons.search,
+                    size: 16,
+                    color: Color(0xff64748b),
+                  ),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                        tooltip: T.t('Clear search'),
+                          icon: const Icon(Icons.clear, size: 16),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Customer List
+            if (dash.loading && allItems.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator(color: Color(0xff2d7a55)),
+                ),
+              )
+            else if (displayedItems.isEmpty)
               Container(
-                height: 40,
+                padding: const EdgeInsets.all(28),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xffe2e8f0)),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xffe3ebe6)),
                 ),
-                child: TextField(textInputAction: TextInputAction.search, 
-                  controller: _searchController,
-                  onChanged: (val) => _searchQuery.value = val,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: T.t('Search (Name, Number)'),
-                    hintStyle: TextStyle(
-                      fontSize: 12,
+                child: Column(
+                  children: [
+                    Icon(
+                      filter == 'completed'
+                          ? LucideIcons.inbox
+                          : LucideIcons.users,
+                      size: 40,
                       color: Colors.grey.shade400,
                     ),
-                    prefixIcon: const Icon(
-                      LucideIcons.search,
-                      size: 16,
-                      color: Color(0xff64748b),
+                    const SizedBox(height: 12),
+                    Text(
+                      filter == 'completed'
+                          ? T.t('No entries recorded for this date')
+                          : T.t('No customers found'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xff374151),
+                      ),
                     ),
-                    suffixIcon: _searchQuery.value.isNotEmpty
-                        ? IconButton(
-                          tooltip: T.t('Clear search'),
-                            icon: const Icon(Icons.clear, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              _searchQuery.value = '';
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-
-              // Customer List
-              if (controller.loading.value && allItems.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(color: Color(0xff2d7a55)),
-                  ),
-                )
-              else if (displayedItems.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xffe3ebe6)),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        filter == 'completed'
-                            ? LucideIcons.inbox
-                            : LucideIcons.users,
-                        size: 40,
-                        color: Colors.grey.shade400,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        filter == 'completed'
-                            ? T.t('No entries recorded for this date')
-                            : T.t('No customers found'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xff374151),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
-      );
-    });
+      ),
+    );
   }
 
   Widget _buildFilterChip({
@@ -346,7 +338,6 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
       borderRadius: BorderRadius.circular(14),
       onTap: () => showMilkEntryDialog(
         context,
-        controller: widget.controller,
         customerId: customerId,
         name: name,
         number: number,
@@ -482,8 +473,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
                 ),
                 onPressed: () => showMilkEntryDialog(
                   context,
-                  controller: widget.controller,
-                  customerId: customerId,
+                            customerId: customerId,
                   name: name,
                   number: number,
                   defaultLiters: defaultLiters,
@@ -509,8 +499,7 @@ class _DailyCollectionScreenState extends State<DailyCollectionScreen> {
                 tooltip: T.t('Edit / Re-enter'),
                 onPressed: () => showMilkEntryDialog(
                   context,
-                  controller: widget.controller,
-                  customerId: customerId,
+                            customerId: customerId,
                   name: name,
                   number: number,
                   defaultLiters: defaultLiters,

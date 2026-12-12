@@ -5,20 +5,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/voice_entry/voice_entry_parser.dart';
 import 'package:dairy/ui/ui.dart';
 import 'package:dairy/ui/saved_tick.dart';
 
 /// Opens the voice entry sheet from the bottom bar.
-Future<void> showVoiceEntrySheet(BuildContext context, DashboardController controller) {
+Future<void> showVoiceEntrySheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -29,7 +30,7 @@ Future<void> showVoiceEntrySheet(BuildContext context, DashboardController contr
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
     ),
-    builder: (_) => VoiceEntrySheet(controller: controller, parentContext: context),
+    builder: (_) => VoiceEntrySheet(parentContext: context),
   );
 }
 
@@ -58,19 +59,17 @@ const _maxErrorStreak = 3;
 
 enum _Stage { starting, listening, result, error }
 
-class VoiceEntrySheet extends StatefulWidget {
-  const VoiceEntrySheet({super.key, required this.controller, required this.parentContext});
-
-  final DashboardController controller;
+class VoiceEntrySheet extends ConsumerStatefulWidget {
+  const VoiceEntrySheet({super.key, required this.parentContext});
 
   /// Context under the sheet, for the saved tick after the sheet closes.
   final BuildContext parentContext;
 
   @override
-  State<VoiceEntrySheet> createState() => _VoiceEntrySheetState();
+  ConsumerState<VoiceEntrySheet> createState() => _VoiceEntrySheetState();
 }
 
-class _VoiceEntrySheetState extends State<VoiceEntrySheet> {
+class _VoiceEntrySheetState extends ConsumerState<VoiceEntrySheet> {
   static final SpeechToText _speech = SpeechToText();
   static bool _ready = false;
   static int _locale = 0;
@@ -97,7 +96,7 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> {
 
   String get _heard => '$_said $_partial'.trim();
 
-  List<Map<String, dynamic>> get _customers => widget.controller.customers.toList();
+  List<Map<String, dynamic>> get _customers => ref.read(dashboardProvider).customers;
 
   @override
   void initState() {
@@ -275,17 +274,17 @@ class _VoiceEntrySheetState extends State<VoiceEntrySheet> {
 
   /// The customer's usual liters and price.
   double _defaultLiters(Map<String, dynamic> c) =>
-      double.tryParse('${c['defaultLiters'] ?? c['liters'] ?? ''}') ?? widget.controller.defaultLiters.value;
+      double.tryParse('${c['defaultLiters'] ?? c['liters'] ?? ''}') ?? ref.read(dashboardProvider).defaultLiters;
 
   double _defaultPrice(Map<String, dynamic> c) =>
-      double.tryParse('${c['defaultPrice'] ?? c['price'] ?? ''}') ?? widget.controller.defaultPrice.value;
+      double.tryParse('${c['defaultPrice'] ?? c['price'] ?? ''}') ?? ref.read(dashboardProvider).defaultPrice;
 
   Future<void> _save(Map<String, dynamic> customer, double liters, double price) async {
     if (_savingId != null) return;
     final id = '${customer['id'] ?? customer['cid'] ?? ''}';
     setState(() => _savingId = id);
     final replace = _entry?.replace == true;
-    final ok = await widget.controller.saveCustomerMilkEntry(
+    final ok = await ref.read(dashboardProvider.notifier).saveCustomerMilkEntry(
       id,
       liters,
       price,

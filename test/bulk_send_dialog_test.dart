@@ -1,4 +1,6 @@
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/plans/screens/plans_screen.dart';
 import 'package:dairy/features/messages/widgets/send_whatsapp_bill_sheet.dart';
@@ -9,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
 
@@ -70,16 +73,17 @@ class _FakeApi extends ApiService {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   late _FakeApi api;
-  late DashboardController controller;
+  late DashboardNotifier controller;
 
   setUp(() {
     Get.testMode = true;
     api = _FakeApi();
-    controller = Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    controller = appContainer.read(dashboardProvider.notifier);
   });
   tearDown(Get.reset);
 
-  void plan(Map<String, bool> features) => controller.plan.assignAll({
+  void plan(Map<String, bool> features) => controller.setPlan({
         'status': 'active',
         'tier': 'standard',
         'customers': 300,
@@ -93,7 +97,7 @@ void main() {
     tester.view.physicalSize = const Size(400 * 3, 860 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: WhatsAppMessagingScreen(api: api)));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: WhatsAppMessagingScreen(api: api))));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();

@@ -16,7 +16,7 @@ import 'package:dairy/features/app_update/app_update_service.dart';
 import 'package:dairy/features/auth/screens/auth_page.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
 import 'package:dairy/ui/saved_tick.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -86,8 +86,8 @@ class AppSession extends Notifier<bool> with WidgetsBindingObserver {
       // Pick up changes made elsewhere (other phone, web app) while we were in the background.
       unawaited(api.prefetchMonthBundle());
       unawaited(api.flushOutbox());
-      if (api.hasSession && Get.isRegistered<DashboardController>()) {
-        unawaited(Get.find<DashboardController>().load());
+      if (api.hasSession && ref.read(dashboardProvider.exists)) {
+        unawaited(ref.read(dashboardProvider.notifier).load());
       }
       if (!_isFlutterTest) {
         updateService.checkForUpdate(silent: true);
@@ -118,12 +118,9 @@ class AppSession extends Notifier<bool> with WidgetsBindingObserver {
     try {
       DairyMilkLoadingService.reset();
       await api.logout();
-      await DashboardController.clearCache();
-      try {
-        if (Get.isRegistered<DashboardController>()) {
-          Get.delete<DashboardController>();
-        }
-      } catch (_) {}
+      await DashboardNotifier.clearCache();
+      // Fresh empty state; loads still running for the old user drop their results.
+      ref.invalidate(dashboardProvider);
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Redirect to login screen

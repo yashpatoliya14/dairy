@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/ui/saved_tick.dart';
 import 'package:dairy/ui/dairy_milk_loader.dart';
@@ -11,7 +12,6 @@ import 'package:dairy/ui/dairy_milk_loader.dart';
 /// Opens from the bottom and scrolls, so any number of other items fit.
 Future<void> showMilkEntryDialog(
   BuildContext context, {
-  required DashboardController controller,
   DateTime? date,
   required String customerId,
   required String name,
@@ -28,7 +28,6 @@ Future<void> showMilkEntryDialog(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _MilkEntrySheet(
-      controller: controller,
       date: date,
       customerId: customerId,
       name: name,
@@ -75,9 +74,8 @@ class _ItemRow {
   }
 }
 
-class _MilkEntrySheet extends StatefulWidget {
+class _MilkEntrySheet extends ConsumerStatefulWidget {
   const _MilkEntrySheet({
-    required this.controller,
     required this.date,
     required this.customerId,
     required this.name,
@@ -87,7 +85,6 @@ class _MilkEntrySheet extends StatefulWidget {
     required this.existingPrice,
   });
 
-  final DashboardController controller;
   final DateTime? date;
   final String customerId;
   final String name;
@@ -97,10 +94,10 @@ class _MilkEntrySheet extends StatefulWidget {
   final double existingPrice;
 
   @override
-  State<_MilkEntrySheet> createState() => _MilkEntrySheetState();
+  ConsumerState<_MilkEntrySheet> createState() => _MilkEntrySheetState();
 }
 
-class _MilkEntrySheetState extends State<_MilkEntrySheet> {
+class _MilkEntrySheetState extends ConsumerState<_MilkEntrySheet> {
   static const _brand = Color(0xff2d7a55);
   final _formKey = GlobalKey<FormState>();
   late final _litersCtrl = TextEditingController(text: widget.defaultLiters.toStringAsFixed(2));
@@ -113,7 +110,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
   String? _itemsError;
   String? _saving; // 'entry' | 'items'
 
-  bool get _showItems => widget.controller.otherItemsEnabled.value;
+  bool get _showItems => ref.read(dashboardProvider).otherItemsEnabled;
   double get _itemsTotal => _items.fold(0, (sum, i) => sum + i.value);
 
   @override
@@ -146,7 +143,7 @@ class _MilkEntrySheetState extends State<_MilkEntrySheet> {
     }
 
     setState(() => _saving = itemsOnly ? 'items' : 'entry');
-    final c = widget.controller;
+    final c = ref.read(dashboardProvider.notifier);
     // Milk and every item save in parallel: one wait instead of one per row
     final results = await Future.wait([
       if (!itemsOnly)

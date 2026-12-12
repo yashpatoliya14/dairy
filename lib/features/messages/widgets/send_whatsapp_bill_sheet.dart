@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/features/milk_card/milk_card_pdf.dart';
@@ -410,13 +410,13 @@ class _SendWhatsAppBillSheetState extends State<SendWhatsAppBillSheet> {
   String get _dairyName {
     final p = '${_profile['dairyName'] ?? ''}'.trim();
     if (p.isNotEmpty) return p;
-    return Get.isRegistered<DashboardController>() ? Get.find<DashboardController>().dairyName.value.trim() : '';
+    return dashboardStateOrNull()?.dairyName.trim() ?? '';
   }
 
   String get _ownerName {
     final p = '${_profile['name'] ?? ''}'.trim();
     if (p.isNotEmpty) return p;
-    return Get.isRegistered<DashboardController>() ? Get.find<DashboardController>().ownerName.value.trim() : '';
+    return dashboardStateOrNull()?.ownerName.trim() ?? '';
   }
 
   String get _ownerPhone => '${_profile['phoneNumber'] ?? ''}'.trim();

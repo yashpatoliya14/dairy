@@ -5,7 +5,7 @@
 // only with another run of this same file, never with a phone.
 import 'dart:io';
 
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/app/home_shell.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/core/l10n/app_language.dart';
@@ -142,7 +142,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final api = _BigApi();
-    Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
     results['open app (dashboard)'] = await _median(1, () async {
       await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Dashboard(api: api))));
       await _frames(tester);

@@ -1,4 +1,6 @@
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/features/entries/state/monthly_entries_controller.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,32 +91,34 @@ void main() {
 
   test('a saved entry shows at once in the day list, totals and customer list, and stays over older server data', () async {
     final api = _OfflineApi();
-    final c = DashboardController(api);
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    final c = appContainer.read(dashboardProvider.notifier);
+    DashboardState s() => appContainer.read(dashboardProvider);
     await c.load();
 
     expect(await c.saveCustomerMilkEntry('c2', 2.0, 60.0, mode: 'replace'), isTrue);
-    Map entryOf(String id) => c.dailyCustomerItems
+    Map entryOf(String id) => s().dailyCustomerItems
         .firstWhere((i) => (i['customer'] as Map)['id'] == id)['entry'] as Map;
     expect(entryOf('c2')['total'], 120.0);
-    expect(c.todayLiters.value, 12.0);
-    expect(c.todayTotalAmount.value, 720.0);
-    expect(c.todayEntriesDone.value, 2);
-    expect(c.todayMissingCount.value, 0);
-    expect(c.customers.firstWhere((x) => x['id'] == 'c2')['todayLiters'], 2.0);
+    expect(s().todayLiters, 12.0);
+    expect(s().todayTotalAmount, 720.0);
+    expect(s().todayEntriesDone, 2);
+    expect(s().todayMissingCount, 0);
+    expect(s().customers.firstWhere((x) => x['id'] == 'c2')['todayLiters'], 2.0);
 
     // Second visit, "Add more": the dialog reads 2.5 + 1 = 3.5 L right away.
     await c.saveCustomerMilkEntry('c1', 1.0, 60.0, mode: 'add');
     expect(entryOf('c1')['liters'], 3.5);
     expect(entryOf('c1')['total'], 210.0);
-    expect(c.todayLiters.value, 13.0);
-    expect(c.todayEntriesDone.value, 2);
+    expect(s().todayLiters, 13.0);
+    expect(s().todayEntriesDone, 2);
 
     // A server reply without the queued entries must not hide them.
     await c.loadTodaySummary();
     await c.loadCustomers();
     expect(entryOf('c1')['liters'], 3.5);
-    expect(c.todayTotalAmount.value, 780.0); // 600 + 120 (Two) + 60 (One: 150 -> 210)
-    expect(c.customers.firstWhere((x) => x['id'] == 'c1')['todayTotal'], 210.0);
+    expect(s().todayTotalAmount, 780.0); // 600 + 120 (Two) + 60 (One: 150 -> 210)
+    expect(s().customers.firstWhere((x) => x['id'] == 'c1')['todayTotal'], 210.0);
   });
 
   test('month calendar shows a queued entry and shifts the month totals', () async {

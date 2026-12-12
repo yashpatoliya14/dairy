@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:dairy/app/nav_order.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/services/whatsapp_app.dart';
 import 'package:dairy/features/app_update/app_update_service.dart';
@@ -30,15 +30,8 @@ import 'package:dairy/features/settings/screens/profile_page.dart';
 import 'package:dairy/features/settings/screens/change_password_page.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
-  const SettingsPage({
-    super.key,
-    required this.api,
-    required this.defaultLiters,
-    required this.defaultPrice,
-  });
+  const SettingsPage({super.key, required this.api});
   final ApiService api;
-  final double defaultLiters;
-  final double defaultPrice;
 
   @override
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
@@ -53,8 +46,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     super.initState();
     language = Get.find<AppLanguageController>().language.value;
     _refreshReminderSummary();
-    if (Get.isRegistered<DashboardController>()) {
-      Get.find<DashboardController>().loadSettings().catchError((_) {});
+    if (ref.read(dashboardProvider.exists)) {
+      ref.read(dashboardProvider.notifier).loadSettings().catchError((_) {});
     }
   }
 
@@ -87,8 +80,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (shouldLogout != true) return;
 
     await widget.api.logout();
-    await DashboardController.clearCache();
-    Get.delete<DashboardController>();
+    await DashboardNotifier.clearCache();
+    ref.invalidate(dashboardProvider);
     Get.offAll(() => AuthPage(api: widget.api));
   }
 
@@ -205,14 +198,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           title: T.t('Dairy configuration'),
           icon: LucideIcons.milk,
         ),
-        Obx(() {
-          final dashCtrl = Get.isRegistered<DashboardController>()
-              ? Get.find<DashboardController>()
-              : null;
-          final currentLiters =
-              dashCtrl?.defaultLiters.value ?? widget.defaultLiters;
-          final currentPrice =
-              dashCtrl?.defaultPrice.value ?? widget.defaultPrice;
+        Consumer(builder: (context, ref, _) {
+          final dash = ref.watch(dashboardProvider.select((s) => (
+                liters: s.defaultLiters,
+                price: s.defaultPrice,
+                otherItems: s.otherItemsEnabled,
+              )));
+          final dashCtrl = ref.read(dashboardProvider.notifier);
+          final currentLiters = dash.liters;
+          final currentPrice = dash.price;
           return Card(
             elevation: 0,
             shape: RoundedRectangleBorder(
@@ -237,12 +231,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         defaultPrice: currentPrice,
                       ),
                     );
-                    if (dashCtrl != null) {
-                      await dashCtrl.loadSettings();
-                    }
+                    await dashCtrl.loadSettings();
                   },
                 ),
-                if (dashCtrl != null) ...[
+                ...[
                   const Divider(height: 1, indent: 14, endIndent: 14),
                   SwitchListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
@@ -267,7 +259,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       ),
                     ),
                     activeThumbColor: const Color(0xff2d7a55),
-                    value: dashCtrl.otherItemsEnabled.value,
+                    value: dash.otherItems,
                     onChanged: (enabled) async {
                       final ok = await dashCtrl.setOtherItemsEnabled(enabled);
                       if (!ok && context.mounted) {
@@ -290,8 +282,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           title: T.t('Plan details'),
           icon: LucideIcons.creditCard,
         ),
-        if (Get.isRegistered<DashboardController>())
-          PlanDetailsCard(controller: Get.find<DashboardController>()),
+        const PlanDetailsCard(),
         const SizedBox(height: 18),
 
         SettingsSectionTitle(

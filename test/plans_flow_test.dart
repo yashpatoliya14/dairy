@@ -1,4 +1,6 @@
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/plans/screens/plans_screen.dart';
 import 'package:dairy/features/plans/widgets/plan_widgets.dart';
@@ -9,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 /// Prices like the server: Starter 99, Standard 199, Custom ₹1/customer; 10% off yearly.
 class _FakeApi extends ApiService {
@@ -46,7 +49,7 @@ class _FakeApi extends ApiService {
 }
 
 void main() {
-  late DashboardController controller;
+  late DashboardNotifier controller;
   late _FakeApi api;
 
   setUpAll(() async {
@@ -62,7 +65,8 @@ void main() {
         .setMockMethodCallHandler(const MethodChannel('razorpay_flutter'), (_) async => null);
     Get.testMode = true;
     api = _FakeApi();
-    controller = Get.put(DashboardController(api));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    controller = appContainer.read(dashboardProvider.notifier);
   });
   tearDown(Get.reset);
 
@@ -70,8 +74,8 @@ void main() {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    controller.plan.assignAll({...plan, 'features': const {}});
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    controller.setPlan({...plan, 'features': const {}});
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
     await tester.pumpAndSettle(); // entrance animations finish
   }
 
@@ -158,7 +162,7 @@ void main() {
   }, skip: !const bool.hasEnvironment('API_BASE_URL'));
 
   testWidgets('Settings card: trial is the Starter plan with 100 customers and 100 messages', (tester) async {
-    controller.plan.assignAll({
+    controller.setPlan({
       'status': 'trial',
       'tier': null,
       'quota': 100,
@@ -166,15 +170,15 @@ void main() {
       'features': const {},
       'trialEndsAt': DateTime.now().add(const Duration(days: 20)).toIso8601String(),
     });
-    await tester.pumpWidget(GetMaterialApp(
-        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+    await tester.pumpWidget(withProviders(GetMaterialApp(
+        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.pumpAndSettle();
     expect(find.text('Free trial: Starter plan'), findsOneWidget);
     expect(find.textContaining('100 customers · 100 messages'), findsOneWidget);
   });
 
   testWidgets('Settings card: yearly plan shows its full yearly amount, one "any message" line and Change plan', (tester) async {
-    controller.plan.assignAll({
+    controller.setPlan({
       'status': 'active',
       'tier': 'standard',
       'customers': 200,
@@ -186,8 +190,8 @@ void main() {
       'features': const {'daily': true},
       'renewsAt': '2027-12-03T10:00:00Z',
     });
-    await tester.pumpWidget(GetMaterialApp(
-        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+    await tester.pumpWidget(withProviders(GetMaterialApp(
+        theme: testAppTheme(), home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
     await tester.pumpAndSettle();
     expect(find.text('₹2,149 / year', findRichText: true), findsOneWidget);
     expect(find.textContaining('200 customers · Renews on 03/12/2027'), findsOneWidget);
@@ -196,7 +200,7 @@ void main() {
     expect(find.text('Send any message: daily, weekly, bi-weekly or monthly'), findsOneWidget);
     expect(find.text('Change plan'), findsOneWidget);
 
-    controller.plan.assignAll({'status': 'expired', 'tier': null, 'quota': 0, 'used': 0, 'features': const {}});
+    controller.setPlan({'status': 'expired', 'tier': null, 'quota': 0, 'used': 0, 'features': const {}});
     await tester.pumpAndSettle();
     expect(find.text('Choose a plan'), findsOneWidget);
   });

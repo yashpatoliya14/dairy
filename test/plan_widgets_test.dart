@@ -1,4 +1,6 @@
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/plans/screens/plans_screen.dart';
 import 'package:dairy/features/plans/widgets/plan_widgets.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import 'test_theme.dart';
+import 'test_scope.dart';
 
 class _FakeApi extends ApiService {
   _FakeApi() : super(baseUrl: 'http://localhost:3000');
@@ -18,7 +21,7 @@ class _FakeApi extends ApiService {
 }
 
 void main() {
-  late DashboardController controller;
+  late DashboardNotifier controller;
 
   // Real glyph widths: the default test font draws every character as a full square.
   setUpAll(() async {
@@ -30,7 +33,8 @@ void main() {
 
   setUp(() {
     Get.testMode = true;
-    controller = Get.put(DashboardController(_FakeApi()));
+    resetAppContainer(overrides: [apiProvider.overrideWithValue(_FakeApi())]);
+    controller = appContainer.read(dashboardProvider.notifier);
   });
   tearDown(Get.reset);
 
@@ -51,7 +55,7 @@ void main() {
   ]) {
     testWidgets('plan card shows $status on a small phone', (tester) async {
       smallPhone(tester);
-      controller.plan.assignAll({
+      controller.setPlan({
         'status': status,
         'tier': status == 'active' ? 'standard' : null,
         'customers': 300,
@@ -63,9 +67,9 @@ void main() {
         'trialEndsAt': DateTime.now().add(const Duration(days: 5)).toIso8601String(),
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
-      await tester.pumpWidget(GetMaterialApp(
+      await tester.pumpWidget(withProviders(GetMaterialApp(
           theme: testAppTheme(),
-          home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+          home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
 
       expect(find.text(expected), findsOneWidget);
       expect(find.text('120 / 600').evaluate().length + find.text('600 / 600').evaluate().length, 1);
@@ -77,8 +81,8 @@ void main() {
 
   testWidgets('plans screen opens on the current plan and shows the quote', (tester) async {
     smallPhone(tester);
-    controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'periodMonths': 12, 'features': features});
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    controller.setPlan({'status': 'active', 'tier': 'standard', 'periodMonths': 12, 'features': features});
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Current plan'), 200);
@@ -92,15 +96,15 @@ void main() {
   });
 
   testWidgets('no plan yet shows a loading skeleton, not an empty gap', (tester) async {
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: PlanDetailsCard(controller: controller))));
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: Scaffold(body: const PlanDetailsCard()))));
     expect(find.byType(PlanSkeleton), findsOneWidget);
   });
 
   testWidgets('trial user: plans screen draws at once with the price fetched at app start', (tester) async {
     smallPhone(tester);
-    controller.plan.assignAll({'status': 'trial', 'tier': null, 'features': features});
-    await controller.api.planQuote(controller.currentPlanSelection); // what app start does
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    controller.setPlan({'status': 'trial', 'tier': null, 'features': features});
+    await controller.api.planQuote(appContainer.read(dashboardProvider).currentPlanSelection); // what app start does
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
     await tester.pump(); // first frame only: no waiting on the network
 
     expect(find.text('Pick the plan that fits your dairy'), findsOneWidget);
@@ -112,7 +116,7 @@ void main() {
   for (final tier in ['starter', 'standard', 'custom']) {
     testWidgets('Change plan on an active $tier plan opens the plans screen', (tester) async {
       smallPhone(tester);
-      controller.plan.assignAll({
+      controller.setPlan({
         'status': 'active',
         'tier': tier,
         'customers': tier == 'starter' ? 150 : 300,
@@ -126,9 +130,9 @@ void main() {
         'trialEndsAt': '2026-12-29T00:00:00.000Z',
         'renewsAt': '2027-01-01T00:00:00.000Z',
       });
-      await tester.pumpWidget(GetMaterialApp(
+      await tester.pumpWidget(withProviders(GetMaterialApp(
           theme: testAppTheme(),
-          home: Scaffold(body: SingleChildScrollView(child: PlanDetailsCard(controller: controller)))));
+          home: Scaffold(body: SingleChildScrollView(child: const PlanDetailsCard())))));
       await tester.ensureVisible(find.text('Change plan'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Change plan'));
@@ -141,8 +145,8 @@ void main() {
 
   testWidgets('Custom: customers from a dropdown of 300, 400, 500...; messages follow the count', (tester) async {
     smallPhone(tester);
-    controller.plan.assignAll({'status': 'active', 'tier': 'custom', 'customers': 450, 'periodMonths': 1, 'features': features});
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    controller.setPlan({'status': 'active', 'tier': 'custom', 'customers': 450, 'periodMonths': 1, 'features': features});
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
     await tester.pumpAndSettle();
 
     // Old 450-customer plans open on the next valid size; lower plans are hidden on Custom.
@@ -162,8 +166,8 @@ void main() {
 
   testWidgets('on Standard yearly: Starter and monthly are hidden', (tester) async {
     smallPhone(tester);
-    controller.plan.assignAll({'status': 'active', 'tier': 'standard', 'customers': 300, 'periodMonths': 12, 'features': features});
-    await tester.pumpWidget(GetMaterialApp(theme: testAppTheme(), home: PlansScreen(controller: controller)));
+    controller.setPlan({'status': 'active', 'tier': 'standard', 'customers': 300, 'periodMonths': 12, 'features': features});
+    await tester.pumpWidget(withProviders(GetMaterialApp(theme: testAppTheme(), home: const PlansScreen())));
     await tester.pumpAndSettle();
     expect(find.text('Starter'), findsNothing);
     expect(find.text('Standard'), findsWidgets);

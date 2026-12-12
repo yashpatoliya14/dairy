@@ -7,7 +7,8 @@ import 'dart:async';
 import 'package:dairy/app/app_session.dart';
 import 'package:dairy/core/api/api_provider.dart';
 import 'package:dairy/features/app_update/app_update_provider.dart';
-import 'package:dairy/features/dashboard/state/dashboard_controller.dart';
+import 'package:dairy/app/providers.dart';
+import 'package:dairy/features/dashboard/state/dashboard_notifier.dart';
 import 'package:dairy/core/l10n/app_language.dart';
 import 'package:dairy/core/api/api_service.dart';
 import 'package:dairy/features/app_update/screens/app_update_screen.dart';
@@ -74,10 +75,9 @@ class DairyApp extends ConsumerWidget {
 
 /// Loads the dashboard data (up to 8 s), then replaces every screen with the dashboard.
 Future<void> openDashboard(ApiService api) async {
-  final dashCtrl = Get.isRegistered<DashboardController>()
-      ? Get.find<DashboardController>()
-      : Get.put(DashboardController(api));
-  await dashCtrl.load().timeout(
+  final dash = appContainer.read(dashboardProvider.notifier);
+  unawaited(dash.start());
+  await dash.load().timeout(
     const Duration(seconds: 8),
     onTimeout: () => null,
   );
